@@ -45,7 +45,7 @@ export function RoleTabs({ tabs }: { tabs: RoleTab[] }) {
             tabBarBadge: t.badge ? (t.badge > 9 ? '9+' : t.badge) : undefined,
             tabBarAccessibilityLabel: t.badge ? `${t.title}, ${t.badge} unread` : t.title,
             tabBarIcon: ({ color, size, focused }) => (
-              <MaterialCommunityIcons name={focused ? (t.activeIcon ?? t.icon) : t.icon} color={color} size={size} />
+              <MaterialCommunityIcons name={focused ? (t.activeIcon ?? t.icon) : t.icon} color={color as string} size={size} />
             ),
           }}
         />

@@ -41,7 +41,7 @@ export function InfiniteList<T extends { id: string }>({
       style={{ backgroundColor: theme.background }}
       contentContainerStyle={styles.content}
       ItemSeparatorComponent={Separator}
-      ListHeaderComponent={header ? <View style={styles.header}>{header}</View> : null}
+      ListHeaderComponent={header ? <View style={styles.header}>{header}</View> : undefined}
       ListEmptyComponent={
         query.isPending ? (
           <SkeletonList />
@@ -51,7 +51,7 @@ export function InfiniteList<T extends { id: string }>({
           <EmptyState {...empty} />
         )
       }
-      ListFooterComponent={query.isFetchingNextPage ? <ActivityIndicator color={theme.primary} style={styles.footer} /> : null}
+      ListFooterComponent={query.isFetchingNextPage ? <ActivityIndicator color={theme.primary} style={styles.footer} /> : undefined}
       onEndReachedThreshold={0.4}
       onEndReached={() => {
         if (query.hasNextPage && !query.isFetchingNextPage) query.fetchNextPage?.();
@@ -59,7 +59,7 @@ export function InfiniteList<T extends { id: string }>({
       refreshControl={
         <RefreshControl
           refreshing={query.isRefetching && !query.isFetchingNextPage}
-          onRefresh={() => query.refetch()}
+          onRefresh={() => void query.refetch()}
           tintColor={theme.primary}
           colors={[theme.primary]}
         />

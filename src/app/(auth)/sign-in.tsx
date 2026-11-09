@@ -68,7 +68,7 @@ export default function SignIn() {
         autoComplete="current-password"
         textContentType="password"
         returnKeyType="go"
-        onSubmitEditing={onSubmit}
+        onSubmitEditing={() => onSubmit()}
       />
 
       <View style={styles.forgot}>

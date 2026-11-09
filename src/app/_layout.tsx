@@ -100,7 +100,7 @@ function RootNavigator() {
       {initializing ? null : session && !profile && profileError ? (
         <ProfileLoadError />
       ) : (
-        <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false }}>
+        <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false, headerTransparent: false }}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
 
           <Stack.Protected guard={!signedIn}>
