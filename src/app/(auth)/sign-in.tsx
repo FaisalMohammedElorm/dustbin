@@ -3,17 +3,15 @@ import { Link } from 'expo-router';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 
-import { BrandMark } from '@/components/brand-mark';
 import { Button } from '@/components/ui/button';
 import { FormTextField, PasswordField } from '@/components/ui/form-fields';
 import { Notice } from '@/components/ui/layout';
-import { Screen } from '@/components/ui/screen';
 import { AppText } from '@/components/ui/text';
-import { Motion, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
+import { AuthScreen, AuthSwitch } from '@/features/auth/auth-layout';
 import { useAuth } from '@/features/auth/auth-provider';
-import { errorMessage } from '@/lib/format';
+import { authErrorMessage } from '@/features/auth/auth-errors';
 import { signInSchema, type SignInValues } from '@/validation/schemas';
 
 export default function SignIn() {
@@ -30,20 +28,23 @@ export default function SignIn() {
       await signIn(values.email, values.password);
       // The root navigator routes the user once the session changes.
     } catch (e) {
-      setError(errorMessage(e));
+      setError(authErrorMessage(e));
     }
   });
 
   return (
-    <Screen edges={['bottom']}>
-      <Animated.View entering={FadeInDown.duration(Motion.base)} style={styles.header}>
-        <BrandMark size="md" />
-        <AppText variant="display">Welcome back</AppText>
-        <AppText variant="body" color="textSecondary">
-          Sign in to book pickups and manage your jobs.
-        </AppText>
-      </Animated.View>
-
+    <AuthScreen
+      title="Welcome back"
+      subtitle="Sign in to book pickups and manage your jobs."
+      footer={
+        <AuthSwitch prompt="New to DustBin Africa?">
+          <Link href="/sign-up" replace accessibilityRole="link">
+            <AppText variant="bodyStrong" color="primary">
+              Create an account
+            </AppText>
+          </Link>
+        </AuthSwitch>
+      }>
       {error ? (
         <Notice tone="danger" icon="alert-circle-outline">
           {error}
@@ -80,23 +81,10 @@ export default function SignIn() {
       </View>
 
       <Button title="Sign in" onPress={onSubmit} loading={formState.isSubmitting} />
-
-      <View style={styles.switch}>
-        <AppText variant="body" color="textSecondary">
-          New to DustBin Africa?
-        </AppText>
-        <Link href="/sign-up" replace accessibilityRole="link">
-          <AppText variant="bodyStrong" color="primary">
-            Create an account
-          </AppText>
-        </Link>
-      </View>
-    </Screen>
+    </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { gap: Spacing.two, marginBottom: Spacing.two },
   forgot: { alignItems: 'flex-end', marginTop: -Spacing.two },
-  switch: { flexDirection: 'row', gap: Spacing.one + 2, justifyContent: 'center', flexWrap: 'wrap' },
 });

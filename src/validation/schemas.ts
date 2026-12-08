@@ -43,6 +43,16 @@ export const resetConfirmSchema = z
   .refine((v) => v.password === v.confirmPassword, { error: 'Passwords do not match.', path: ['confirmPassword'] });
 export type ResetConfirmValues = z.infer<typeof resetConfirmSchema>;
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, { error: 'Enter your current password.' }),
+    password: newPassword,
+    confirmPassword: z.string(),
+  })
+  .refine((v) => v.password === v.confirmPassword, { error: 'Passwords do not match.', path: ['confirmPassword'] })
+  .refine((v) => v.password !== v.currentPassword, { error: 'Choose a password different from your current one.', path: ['password'] });
+export type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
+
 // ---------------------------------------------------------------------------
 // Profile
 // ---------------------------------------------------------------------------

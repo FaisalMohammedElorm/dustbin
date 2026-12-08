@@ -8,7 +8,11 @@
     "scheme": "dustbinafrica",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.dustbinafrica.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -17,7 +21,13 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.dustbinafrica.app",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "output": "single",
@@ -47,9 +57,18 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "DustBin Africa uses the camera so collectors can photograph completed pickups as proof of collection.",
-          "photosPermission": "DustBin Africa needs photo access so collectors can attach a proof-of-collection photo.",
+          "cameraPermission": "DustBin Africa uses the camera to photograph pickups as proof of collection, and so collectors can photograph their vehicle and documents for verification.",
+          "photosPermission": "DustBin Africa needs photo access so you can attach pickup photos, and so collectors can upload vehicle photos and documents for verification.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#16863B",
+          "defaultChannel": "default",
+          "enableBackgroundRemoteNotifications": false
         }
       ]
     ],

@@ -27,16 +27,20 @@ export const ALL_PHOTO_KINDS: VehiclePhotoKind[] = [
 ];
 export const ALL_DOCUMENT_KINDS: VehicleDocumentKind[] = ['registration', 'insurance', 'roadworthiness'];
 
+/** Mirrors public.vehicle_checklist_items(); every item must pass for approval. */
 export const CHECKLIST_ITEMS = [
-  'good_condition',
-  'no_significant_damage',
   'clean_and_hygienic',
-  'suitable_for_waste',
-  'leak_proof',
+  'mechanical_condition',
+  'no_significant_damage',
   'roadworthy',
+  'waste_storage_capacity',
+  'leak_proof',
+  'safety_equipment',
   'regulatory_compliant',
 ] as const;
 export type ChecklistItem = (typeof CHECKLIST_ITEMS)[number];
+/** Items used by inspections recorded before the checklist was extended. */
+export type LegacyChecklistItem = 'good_condition' | 'suitable_for_waste';
 
 export const isMotorised = (type: VehicleType) => type !== 'bicycle';
 
@@ -120,7 +124,13 @@ export type OperateBlock = { title: string; message: string; tone: 'warning' | '
  */
 export function operateBlock(
   account: Pick<CollectorProfile, 'status'> | null | undefined,
-  vehicle: (Pick<VehicleWithFiles, 'status' | 'status_reason'> & { documents: Pick<VehicleDocument, 'expires_on'>[] }) | null | undefined,
+  vehicle:
+    | (Pick<VehicleWithFiles, 'status' | 'status_reason'> & {
+        documents: Pick<VehicleDocument, 'expires_on'>[];
+        next_inspection_due?: string | null;
+      })
+    | null
+    | undefined,
   today = new Date(),
 ): OperateBlock | null {
   if (account?.status === 'suspended') {
@@ -174,6 +184,14 @@ export function operateBlock(
   }
   if (vehicle.documents.some((d) => expiryState(d.expires_on, today) === 'expired')) {
     return { title: 'Vehicle document expired', message: 'Upload a renewed document to go online again.', tone: 'danger', action: 'view' };
+  }
+  if (vehicle.next_inspection_due && daysUntil(vehicle.next_inspection_due, today) < 0) {
+    return {
+      title: 'Re-inspection overdue',
+      message: 'Your vehicle is overdue for its re-inspection. Contact DustBin to book it.',
+      tone: 'danger',
+      action: 'support',
+    };
   }
   if (account?.status !== 'approved') {
     return { title: 'Account awaiting verification', message: 'DustBin is verifying your collector account.', tone: 'info', action: 'view' };

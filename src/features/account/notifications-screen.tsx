@@ -1,18 +1,29 @@
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Button } from '@/components/ui/button';
-import { Icon } from '@/components/ui/icon';
+import { Icon, type IconName } from '@/components/ui/icon';
 import { InfiniteList } from '@/components/ui/infinite-list';
 import { AppText } from '@/components/ui/text';
 import { Motion, Radius, Spacing } from '@/constants/theme';
 import { useMarkNotificationsRead, useNotifications, useUnreadCount } from '@/features/account/hooks';
 import { useProfile } from '@/features/auth/auth-provider';
+import { openNotificationTarget } from '@/features/notifications/routes';
 import { useTheme } from '@/hooks/use-theme';
 import { formatRelative } from '@/lib/format';
-import type { AppNotification } from '@/types/models';
+import type { AppNotification, NotificationCategory } from '@/types/models';
+
+const CATEGORY_ICON: Record<NotificationCategory, IconName> = {
+  job: 'truck-outline',
+  payment: 'cash',
+  vehicle: 'truck-check-outline',
+  account: 'account-outline',
+  security: 'shield-lock-outline',
+  announcement: 'bullhorn-outline',
+  support: 'lifebuoy',
+};
 
 /** In-app notification inbox (shared by customers and collectors). */
 export default function NotificationsScreen() {
@@ -49,9 +60,10 @@ export default function NotificationsScreen() {
       renderItem={({ item, index }) => (
         <NotificationRow item={item} index={index} onOpen={() => {
           if (!item.read_at) markRead.mutate([item.id]);
-          if (item.job_id) router.push({ pathname: '/job/[id]', params: { id: item.job_id } });
-          else if (item.vehicle_id && profile.role === 'ops') router.push({ pathname: '/vehicle-review/[id]', params: { id: item.vehicle_id } });
-          else if (item.vehicle_id && profile.role === 'collector') router.push('/vehicle-verification');
+          // Opening the inbox item itself is enough for announcements and security notices.
+          if (item.job_id || item.vehicle_id || item.category === 'support' || (item.category === 'account' && profile.role !== 'customer')) {
+            openNotificationTarget(item, profile.role);
+          }
         }} />
       )}
       empty={{ icon: 'bell-sleep-outline', title: 'You’re all caught up', message: 'Updates about your pickups and account will appear here.' }}
@@ -73,7 +85,7 @@ function NotificationRow({ item, index, onOpen }: { item: AppNotification; index
           { backgroundColor: unread ? theme.primarySoft : theme.surface, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
         ]}>
         <View style={[styles.icon, { backgroundColor: unread ? theme.primary : theme.surfaceAlt }]}>
-          <Icon name={item.vehicle_id ? 'truck-check-outline' : 'bell-outline'} size={20} color={unread ? 'onPrimary' : 'textSecondary'} />
+          <Icon name={CATEGORY_ICON[item.category] ?? 'bell-outline'} size={20} color={unread ? 'onPrimary' : 'textSecondary'} />
         </View>
         <View style={styles.flex}>
           <AppText variant={unread ? 'bodyStrong' : 'body'}>{item.title}</AppText>

@@ -2,7 +2,9 @@ import type { Session } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { unregisterPushForSignOut } from '@/features/notifications/push';
 import { getSupabase } from '@/lib/supabase';
+import { rpc } from '@/services/client';
 import { fetchProfile, registerProfile, updateProfile, type ProfileUpdate, type RegisterInput } from '@/services/people';
 import type { Profile } from '@/types/models';
 
@@ -18,8 +20,15 @@ type AuthState = {
   signOut: () => Promise<void>;
   /** Emails a one-time recovery code (requires {{ .Token }} in the Supabase recovery template). */
   requestPasswordReset: (email: string) => Promise<void>;
-  /** Verifies the code and sets the new password, then signs the user in. */
+  /**
+   * Verifies the code, sets the new password, then signs out on every device so
+   * all existing sessions and refresh tokens are revoked. The user signs in again.
+   */
   completePasswordReset: (email: string, code: string, newPassword: string) => Promise<void>;
+  /** Re-checks the current password, sets a new one and signs out other devices. */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  /** Permanently deletes the account on the server, then clears this device. */
+  deleteAccount: () => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   updateProfile: (patch: ProfileUpdate) => Promise<void>;
   reloadProfile: () => Promise<void>;
@@ -77,6 +86,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const profileError = current?.error ?? null;
 
   const signOut = useCallback(async () => {
+    // Stop pushes to this device for the account that is leaving.
+    await unregisterPushForSignOut();
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
     // Drop every cached query so the next user never sees the previous user's data.
@@ -109,15 +120,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'recovery' });
           if (error) throw error;
           const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
-          if (updateError) {
-            await supabase.auth.signOut();
-            throw updateError;
-          }
+          // Success or not, end the recovery session. 'global' revokes every
+          // session and refresh token for the account, not just this device.
+          await supabase.auth.signOut({ scope: updateError ? 'local' : 'global' });
+          if (updateError) throw updateError;
+          queryClient.clear();
         } finally {
           holdSession.current = false;
           const { data } = await supabase.auth.getSession();
           setSession(data.session);
         }
+      },
+      async changePassword(currentPassword, newPassword) {
+        const email = session?.user.email;
+        if (!email) throw new Error('You are not signed in.');
+        // Confirms it is really the account owner before changing the password.
+        const { error: checkError } = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+        if (checkError) throw new Error('Your current password is incorrect.');
+        const { error } = await supabase.auth.updateUser({ password: newPassword });
+        if (error) throw error;
+        await supabase.auth.signOut({ scope: 'others' });
+      },
+      async deleteAccount() {
+        await unregisterPushForSignOut();
+        await rpc('delete_my_account', { p_confirmation: 'DELETE' });
+        await supabase.auth.signOut({ scope: 'local' });
+        queryClient.clear();
       },
       async register(input) {
         if (!userId) throw new Error('You are not signed in.');
@@ -133,7 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (userId) setProfileState(await loadProfileState(userId));
       },
     }),
-    [session, profile, sessionLoaded, userId, current, profileError, supabase, signOut],
+    [session, profile, sessionLoaded, userId, current, profileError, supabase, signOut, queryClient],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

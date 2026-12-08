@@ -16,7 +16,13 @@ create role anon nologin; create role authenticated nologin;
 grant usage on schema public to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant all on sequences to anon, authenticated;
-create schema auth; create table auth.users (id uuid primary key);
+create role service_role nologin;
+create schema auth;
+create table auth.users (id uuid primary key, email text, phone text, encrypted_password text,
+  raw_user_meta_data jsonb default '{}'::jsonb, banned_until timestamptz);
+create table auth.identities (id uuid primary key default gen_random_uuid(), user_id uuid);
+create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid);
+create table auth.refresh_tokens (id bigserial primary key, user_id varchar(255));
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;
@@ -58,7 +64,7 @@ async function expectErr(label, user, sql, params, pattern) {
 // ---------------------------------------------------------------------------
 const PHOTO_KINDS = ['front', 'rear', 'left_side', 'right_side', 'interior', 'waste_compartment', 'number_plate'];
 const DOC_KINDS = ['registration', 'insurance', 'roadworthiness'];
-const CHECK_ITEMS = ['good_condition', 'no_significant_damage', 'clean_and_hygienic', 'suitable_for_waste', 'leak_proof', 'roadworthy', 'regulatory_compliant'];
+const CHECK_ITEMS = ['clean_and_hygienic', 'mechanical_condition', 'no_significant_damage', 'roadworthy', 'waste_storage_capacity', 'leak_proof', 'safety_equipment', 'regulatory_compliant'];
 const checklist = (overrides = {}) => JSON.stringify(Object.fromEntries(CHECK_ITEMS.map((k) => [k, overrides[k] ?? true])));
 const vehicleOf = async (user) => (await as(user, 'select * from vehicles where is_current')).rows[0];
 let fileSeq = 0;
@@ -371,6 +377,178 @@ await expectOk('customer uploads to own open job', U.cust, `insert into storage.
 await expectErr('customer cannot upload before-photo', U.cust, `insert into storage.objects (bucket_id,name) values ('pickup-photos',$1)`, [`${j3.id}/before/p1.jpg`], /row-level security/);
 await expectErr('other customer cannot upload', U.cust2, `insert into storage.objects (bucket_id,name) values ('pickup-photos',$1)`, [`${j3.id}/customer/x.jpg`], /row-level security/);
 (await as(U.cust2, `select count(*)::int n from storage.objects`)).rows[0].n === 0 ? ok('other customer cannot read photos') : bad('photo read leak');
+
+
+// ---------------------------------------------------------------------------
+// Production readiness
+// ---------------------------------------------------------------------------
+const one = async (sql, params) => (await as(null, sql, params)).rows[0];
+const countOf = async (sql, params) => (await one(sql, params)).n;
+
+console.log('\n# Push tokens');
+const PT = 'ExponentPushToken[abcdefghij1234]';
+await expectErr('invalid push token rejected', U.cust, `select register_push_token('not-a-token','ios')`, [], /Invalid push token/);
+await expectOk('customer registers a device', U.cust, `select register_push_token($1,'ios','iPhone','1.0.0')`, [PT]);
+await expectErr('tokens cannot be written directly', U.cust2, `insert into push_tokens (token,user_id,platform) values ('ExponentPushToken[zzzzzzzzzz]',$1,'ios')`, [U.cust2], /permission denied/);
+(await as(U.cust2, 'select count(*)::int n from push_tokens')).rows[0].n === 0 ? ok('tokens are private to their owner') : bad('token leak');
+await expectOk('same device used by another account', U.cust2, `select register_push_token($1,'android')`, [PT]);
+(await one('select user_id from push_tokens where token=$1', [PT])).user_id === U.cust2 ? ok('token moves to the latest signed-in user') : bad('token not moved');
+await expectOk('other user cannot unregister it', U.cust, 'select unregister_push_token($1)', [PT]);
+(await countOf('select count(*)::int n from push_tokens where token=$1', [PT])) === 1 ? ok('unregister limited to own tokens') : bad('foreign unregister');
+await expectOk('original user signs back in on the device', U.cust, `select register_push_token($1,'ios')`, [PT]);
+await expectErr('clients cannot run the push worker', U.ops, 'select * from claim_push_batch(10)', [], /permission denied/);
+await expectErr('clients cannot record receipts', U.cust, `select record_push_receipts('{}'::jsonb)`, [], /permission denied/);
+
+console.log('\n# Notification events and push delivery');
+await expectOk('collector online for new-job alerts', U.col, 'select set_availability(true)');
+const pj = (await as(U.cust, `select * from create_pickup_request(gen_random_uuid(),'household','basic','kasoa','3 Hill Rd',null,null,null,null,null)`)).rows[0];
+const recv = await one(`select push_status, category from notifications where job_id=$1 and title='Pickup request received'`, [pj.id]);
+recv?.push_status === 'pending' && recv?.category === 'job' ? ok('customer gets "request received", queued for push') : bad(`request received ${JSON.stringify(recv)}`);
+(await countOf(`select count(*)::int n from notifications where job_id=$1 and title='New pickup available' and user_id=$2`, [pj.id, U.col])) === 1
+  ? ok('eligible online collector alerted to the new pickup') : bad('collector not alerted');
+(await countOf(`select count(*)::int n from notifications where job_id=$1 and title='New pickup available' and not collector_can_operate(user_id)`, [pj.id])) === 0
+  ? ok('collectors who cannot operate are not alerted') : bad('ineligible collector alerted');
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and push_status='pending'`, [U.cust2])) === 0
+  ? ok('users without a device are never queued for push') : bad('push queued without device');
+const batch = (await as(null, 'select * from claim_push_batch(100)')).rows;
+const mine = batch.find((b) => b.user_id === U.cust);
+mine && mine.tokens.includes(PT) && mine.unread >= 1 ? ok('worker claims pending notifications with device tokens and badge count') : bad('claim batch');
+(await countOf(`select count(*)::int n from notifications where push_status='sending'`)) === batch.length ? ok('claimed notifications marked sending') : bad('claim state');
+(await as(null, 'select * from claim_push_batch(100)')).rows.length === 0 ? ok('claimed notifications are not handed out twice') : bad('double claim');
+await as(null, 'select complete_push($1,$2::jsonb)', [mine.notification_id, JSON.stringify([{ token: PT, status: 'ok', id: 'ticket-1' }])]);
+(await one('select push_status, pushed_at from notifications where id=$1', [mine.notification_id])).push_status === 'sent' ? ok('successful push recorded') : bad('not sent');
+(await countOf(`select count(*)::int n from push_deliveries where ticket_id='ticket-1' and status='sent'`)) === 1 ? ok('delivery logged with ticket') : bad('delivery log');
+const others = batch.filter((b) => b !== mine);
+if (others[0]) {
+  await as(null, 'select fail_push($1,$2)', [others[0].notification_id, 'network timeout']);
+  const f = await one('select push_status, push_next_attempt_at > now() later from notifications where id=$1', [others[0].notification_id]);
+  f.push_status === 'failed' && f.later ? ok('failed send scheduled for retry with backoff') : bad('retry state');
+}
+await as(null, `update push_deliveries set created_at = now() - interval '20 minutes' where ticket_id='ticket-1'`);
+(await as(null, 'select * from push_receipts_due(100)')).rows.some((r) => r.ticket_id === 'ticket-1') ? ok('receipts checked after 15 minutes') : bad('receipt due');
+await as(null, 'select record_push_receipts($1::jsonb)', [JSON.stringify({ 'ticket-1': { status: 'error', details: { error: 'DeviceNotRegistered' } } })]);
+(await one('select disabled_at from push_tokens where token=$1', [PT])).disabled_at ? ok('uninstalled device token disabled from receipt') : bad('token not disabled');
+await as(U.cust, `select * from create_pickup_request(gen_random_uuid(),'household','basic','kasoa','5 Hill Rd',null,null,null,null,null)`);
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and push_status='pending'`, [U.cust])) === 0 ? ok('disabled tokens receive nothing') : bad('push to disabled token');
+await expectOk('device registers again after reinstall', U.cust, `select register_push_token($1,'ios')`, [PT]);
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and title='Pickup needs attention'`, [U.ops])) >= 1 ? ok('dispatch alerted to reported problems') : bad('no problem alert');
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and title='New collector registered'`, [U.ops])) >= 1 ? ok('dispatch alerted to new collector registrations') : bad('no registration alert');
+await expectOk('customer opens a complaint', U.cust, `insert into support_tickets (user_id, category, message) values (auth.uid(),'complaint','Bins were left open after pickup')`);
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and title='New support request'`, [U.ops])) === 1 ? ok('dispatch alerted to complaints') : bad('no complaint alert');
+const tk = await one(`select id from support_tickets where message like 'Bins were left%'`);
+await as(U.ops, `select update_ticket_status($1,'in_progress')`, [tk.id]);
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and title='Support request updated'`, [U.cust])) === 1 ? ok('customer told when a ticket changes') : bad('no ticket update');
+await as(null, `update jobs set scheduled_for = now() + interval '40 minutes' where id=$1`, [pj.id]);
+await expectErr('customers cannot trigger reminders', U.cust, 'select send_scheduled_pickup_reminders()', [], /Not allowed/);
+(await one('select send_scheduled_pickup_reminders() n')).n >= 1 ? ok('scheduled pickup reminder sent') : bad('no reminder');
+(await one('select send_scheduled_pickup_reminders() n')).n === 0 ? ok('reminder sent only once') : bad('reminder repeated');
+(await countOf(`select count(*)::int n from notifications where job_id=$1 and title='Pickup coming up'`, [pj.id])) === 1 ? ok('customer reminded before scheduled pickup') : bad('customer not reminded');
+await as(null, `update auth.users set encrypted_password = 'new-hash' where id=$1`, [U.cust]);
+(await one(`select category from notifications where user_id=$1 and title='Password changed'`, [U.cust]))?.category === 'security' ? ok('security alert after password change') : bad('no password alert');
+await expectErr('customer cannot send announcements', U.cust, `select send_announcement('Hello','Service update for everyone','all')`, [], /administrators/);
+await as(null, `update profiles set notify_announcements = true where id=$1`, [U.cust]);
+const an = (await expectOk('dispatch announces to customers', U.ops, `select * from send_announcement('New area','We now collect in Kasoa New Town','customer')`))?.rows[0];
+(await countOf(`select count(*)::int n from notifications where dedupe_key=$1`, ['announcement:' + an?.id])) === an?.recipients && an?.recipients >= 1
+  ? ok('announcement reaches opted-in customers only') : bad('announcement recipients');
+(await countOf(`select count(*)::int n from notifications where dedupe_key=$1 and user_id=$2`, ['announcement:' + an?.id, U.cust2])) === 0 ? ok('opted-out users skipped for normal announcements') : bad('opt-out ignored');
+const imp = (await as(U.ops, `select * from send_announcement('Holiday hours','No pickups on Friday, 1 May','all',true)`)).rows[0];
+(await countOf(`select count(*)::int n from notifications where dedupe_key=$1 and user_id=$2`, ['announcement:' + imp.id, U.cust2])) === 1 ? ok('important announcements reach everyone') : bad('important announcement');
+await expectOk('dispatch approves collector account', U.ops, `select set_collector_status($1,'approved')`, [U.col2]);
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and category='account'`, [U.col2])) >= 1 ? ok('collector told about account status changes') : bad('no account notice');
+
+console.log('\n# Vehicle: reminders, document history, inspections');
+const cv = await vehicleOf(U.col);
+await as(null, `update vehicle_documents set expires_on = current_date + 10, expiry_notice_stage = 1 where vehicle_id=$1 and kind='insurance'`, [cv.id]);
+await as(U.ops, 'select run_vehicle_compliance_checks()');
+(await one(`select expiry_notice_stage s from vehicle_documents where vehicle_id=$1 and kind='insurance'`, [cv.id])).s === 2 ? ok('14-day reminder sent') : bad('14-day reminder');
+await as(null, `update vehicle_documents set expires_on = current_date + 5 where vehicle_id=$1 and kind='insurance'`, [cv.id]);
+await as(U.ops, 'select run_vehicle_compliance_checks()');
+(await one(`select expiry_notice_stage s from vehicle_documents where vehicle_id=$1 and kind='insurance'`, [cv.id])).s === 3 ? ok('7-day reminder sent') : bad('7-day reminder');
+await as(null, `update vehicle_documents set expires_on = current_date + 1 where vehicle_id=$1 and kind='insurance'`, [cv.id]);
+await as(U.ops, 'select run_vehicle_compliance_checks()');
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and title='Vehicle document expires tomorrow'`, [U.col])) === 1 ? ok('1-day reminder sent') : bad('1-day reminder');
+await as(U.ops, 'select run_vehicle_compliance_checks()');
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and title='Vehicle document expires tomorrow'`, [U.col])) === 1 ? ok('reminders never repeat a stage') : bad('stage repeated');
+const oldPath = (await one(`select storage_path p from vehicle_documents where vehicle_id=$1 and kind='insurance'`, [cv.id])).p;
+await uploadDoc(U.col, cv.id, 'insurance', inDays(300));
+await expectOk('dispatch rejects a renewal', U.ops, `select review_document_renewal($1,'insurance',false,'The scan is blurred and unreadable')`, [cv.id]);
+await uploadDoc(U.col, cv.id, 'insurance', inDays(365));
+await expectOk('dispatch accepts the next renewal', U.ops, `select review_document_renewal($1,'insurance',true)`, [cv.id]);
+const hist = (await as(U.col, 'select outcome, storage_path from vehicle_document_history where vehicle_id=$1 order by id', [cv.id])).rows;
+hist.some((h) => h.outcome === 'renewal_rejected') && hist.some((h) => h.outcome === 'superseded' && h.storage_path === oldPath)
+  ? ok('document history keeps rejected renewals and superseded documents') : bad(`history ${JSON.stringify(hist)}`);
+(await as(U.col2, 'select count(*)::int n from vehicle_document_history where vehicle_id=$1', [cv.id])).rows[0].n === 0 ? ok('document history private to owner and dispatch') : bad('history leak');
+await as(U.col, `delete from storage.objects where name=$1`, [oldPath]);
+(await countOf(`select count(*)::int n from storage.objects where name=$1`, [oldPath])) === 1 ? ok('superseded document files cannot be deleted by the collector') : bad('history file deleted');
+
+await expectErr('collector cannot book inspections', U.col, `select schedule_vehicle_inspection($1, now() + interval '1 day', 'Kasoa yard')`, [cv.id], /administrators/);
+await expectErr('inspection cannot be booked in the past', U.ops, `select schedule_vehicle_inspection($1, now() - interval '1 hour', 'Kasoa yard')`, [cv.id], /future/);
+const ap = (await expectOk('dispatch books a physical inspection', U.ops, `select * from schedule_vehicle_inspection($1, now() + interval '3 hours', 'Kasoa yard', 'Bring originals')`, [cv.id]))?.rows[0];
+ap?.purpose === 'reinspection' ? ok('booking for an approved vehicle is a re-inspection') : bad('purpose');
+(await as(U.col, 'select count(*)::int n from vehicle_inspection_appointments')).rows[0].n === 1 ? ok('rider sees their booking') : bad('rider cannot see booking');
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and title='Vehicle inspection booked'`, [U.col])) === 1 ? ok('rider notified of the booking') : bad('booking notice');
+await as(U.ops, 'select run_vehicle_compliance_checks()');
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and title='Vehicle inspection coming up'`, [U.col])) === 1 ? ok('rider reminded of upcoming inspection') : bad('inspection reminder');
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and title='Vehicle inspection due'`, [U.ops])) === 1 ? ok('dispatch reminded of pending inspection') : bad('ops inspection reminder');
+const pi = (await expectOk('dispatch records the physical re-inspection with next due date', U.ops,
+  `select * from record_vehicle_inspection($1,'physical',$2::jsonb,'Kasoa yard','All good',null,$3::date)`, [cv.id, checklist(), inDays(180)]))?.rows[0];
+(await one('select status, inspection_id from vehicle_inspection_appointments where id=$1', [ap?.id])).status === 'completed' ? ok('booking completed by the recorded inspection') : bad('booking not completed');
+(await vehicleOf(U.col)).next_inspection_due ? ok('periodic re-inspection date stored') : bad('next due missing');
+const ev = `inspections/${cv.id}/${pi?.id}/1.jpg`;
+await expectErr('collector cannot upload inspection evidence', U.col, `insert into storage.objects (bucket_id,name) values ('vehicle-files',$1)`, [ev], /row-level security/);
+await expectOk('dispatch uploads inspection evidence', U.ops, `insert into storage.objects (bucket_id,name) values ('vehicle-files',$1)`, [ev]);
+await expectOk('dispatch attaches evidence', U.ops, `select add_inspection_evidence($1,$2,'image/jpeg','Rear seal')`, [pi?.id, ev]);
+await expectErr('evidence path must match the inspection', U.ops, `select add_inspection_evidence($1,$2,'image/jpeg')`, [pi?.id, `inspections/${cv.id}/999/x.jpg`], /Invalid evidence path/);
+(await as(U.col, 'select count(*)::int n from vehicle_inspection_evidence')).rows[0].n === 0 ? ok('inspection evidence internal to dispatch') : bad('evidence leak');
+await expectOk('dispatch requires a re-inspection', U.ops, `select set_vehicle_reinspection($1, current_date + 3, 'Annual check')`, [cv.id]);
+await as(U.ops, 'select run_vehicle_compliance_checks()');
+(await countOf(`select count(*)::int n from notifications where user_id=$1 and title='Vehicle re-inspection due soon'`, [U.col])) === 1 ? ok('re-inspection reminder sent') : bad('reinspection reminder');
+await as(null, 'update vehicles set next_inspection_due = current_date - 1 where id=$1', [cv.id]);
+await expectErr('overdue re-inspection blocks going online', U.col, 'select set_availability(true)', [], /re-inspection/);
+await as(U.ops, 'select run_vehicle_compliance_checks()');
+(await one('select is_available from collector_profiles where collector_id=$1', [U.col])).is_available === false ? ok('overdue re-inspection takes rider offline') : bad('still online');
+await expectErr('failed re-inspection needs notes', U.ops, `select record_vehicle_inspection($1,'physical',$2::jsonb,'Kasoa yard')`, [cv.id, checklist({ mechanical_condition: false })], /notes/);
+await expectOk('dispatch records a failed re-inspection', U.ops, `select record_vehicle_inspection($1,'physical',$2::jsonb,'Kasoa yard','Brakes worn out')`, [cv.id, checklist({ mechanical_condition: false })]);
+(await vehicleOf(U.col)).status === 'suspended' ? ok('failed re-inspection suspends the vehicle') : bad('not suspended');
+await expectErr('cannot reinstate without a passing inspection', U.ops, 'select reinstate_vehicle($1)', [cv.id], /passing inspection/);
+await expectOk('dispatch records a passing inspection', U.ops, `select record_vehicle_inspection($1,'physical',$2::jsonb,'Kasoa yard','Brakes replaced')`, [cv.id, checklist()]);
+await expectOk('dispatch reinstates', U.ops, 'select reinstate_vehicle($1)', [cv.id]);
+await expectOk('rider back online', U.col, 'select set_availability(true)');
+
+console.log('\n# Abuse limits, account deletion, monitoring');
+const open2 = [];
+for (let i = 0; i < 5; i++) {
+  const r = await as(U.cust2, `select id from create_pickup_request(gen_random_uuid(),'household','basic','kasoa','Lot ${i}',null,null,null,null,null)`).catch(() => null);
+  if (r) open2.push(r.rows[0].id);
+}
+await expectErr('sixth open pickup refused', U.cust2, `select create_pickup_request(gen_random_uuid(),'household','basic','kasoa','Lot 9',null,null,null,null,null)`, [], /5 open pickups/);
+await expectErr('deletion blocked while pickups are open', U.cust2, `select delete_my_account('DELETE')`, [], /open pickups/);
+for (const id of open2) await as(U.cust2, `select cancel_job($1,'Changed my mind')`, [id]);
+await as(null, `update jobs set status='cancelled' where customer_id=$1 and status not in ('completed','cancelled')`, [U.cust2]);
+await expectErr('deletion needs typed confirmation', U.cust2, `select delete_my_account('yes')`, [], /Type DELETE/);
+await expectOk('customer deletes account', U.cust2, `select delete_my_account('DELETE')`);
+const dp = await one('select full_name, phone, deleted_at from profiles where id=$1', [U.cust2]);
+dp.full_name === 'Deleted user' && dp.phone === null && dp.deleted_at ? ok('profile anonymised') : bad('profile not anonymised');
+const du = await one('select email, banned_until, encrypted_password from auth.users where id=$1', [U.cust2]);
+du.email.startsWith('deleted-') && du.banned_until && du.encrypted_password === null ? ok('sign-in disabled and email released') : bad('auth not disabled');
+(await countOf('select count(*)::int n from jobs where customer_id=$1', [U.cust2])) > 0 ? ok('pickup and payment history retained without personal details') : bad('records lost');
+(await countOf('select count(*)::int n from push_tokens where user_id=$1', [U.cust2])) === 0 ? ok('devices removed') : bad('tokens kept');
+await expectErr('deleted account cannot register devices', U.cust2, `select register_push_token('ExponentPushToken[deleted0000]','ios')`, [], /Sign in/);
+await expectErr('administrators cannot self-delete', U.ops, `select delete_my_account('DELETE')`, [], /another administrator/);
+await expectOk('collector deletes account', V.bike, `select delete_my_account('DELETE')`);
+(await countOf('select count(*)::int n from vehicles where collector_id=$1', [V.bike])) === 0 ? ok('collector vehicle records removed') : bad('vehicle kept');
+(await countOf(`select count(*)::int n from storage_purge_queue where path like $1`, [`${V.bike}/%`])) > 0 ? ok('vehicle files queued for deletion') : bad('files not queued');
+await expectErr('purge queue not readable by clients', U.ops, 'select * from storage_purge_queue', [], /permission denied/);
+
+await expectOk('app reports an error', U.cust, `select log_app_error('error','Failed for ama@example.com token eyJhbGciOiJ.eyJzdWIiOiIx.c2lnbmF0dXJl phone +233241234567','at Screen (app.js:1)','/customer','ios','1.0.0')`);
+const lg = await one('select message from app_error_logs order by id desc limit 1');
+!/example\.com|eyJ|233241234567/.test(lg.message) ? ok('error logs scrubbed of emails, tokens and phone numbers') : bad(`not scrubbed: ${lg.message}`);
+for (let i = 0; i < 35; i++) await as(U.cust, `select log_app_error('error','loop ${i}')`);
+(await countOf('select count(*)::int n from app_error_logs where user_id=$1', [U.cust])) === 30 ? ok('error logging rate-limited per user') : bad('no rate limit');
+(await as(U.cust, 'select count(*)::int n from app_error_logs')).rows[0].n === 0 ? ok('error logs readable by dispatch only') : bad('log leak');
+(await as(U.cust, 'select health() h')).rows[0].h.ok === true ? ok('health check responds') : bad('health');
+await expectErr('customers cannot read ops health', U.cust, 'select ops_health()', [], /Not allowed/);
+(await as(U.ops, 'select ops_health() h')).rows[0].h.push_devices >= 1 ? ok('ops health summary available') : bad('ops health');
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL CHECKS PASSED');
 process.exit(failures ? 1 : 0);

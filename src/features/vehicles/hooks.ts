@@ -14,6 +14,11 @@ export const useVehicleEvents = (id: string | undefined) =>
 export const useVehicleInspections = (id: string) =>
   useQuery({ queryKey: qk.vehicleInspections(id), queryFn: () => svc.fetchVehicleInspections(id) });
 
+export const useVehicleAppointments = (id: string | undefined) =>
+  useQuery({ queryKey: qk.vehicleAppointments(id ?? ''), queryFn: () => svc.fetchVehicleAppointments(id!), enabled: !!id });
+export const useDocumentHistory = (id: string | undefined) =>
+  useQuery({ queryKey: qk.documentHistory(id ?? ''), queryFn: () => svc.fetchDocumentHistory(id!), enabled: !!id });
+
 export const useVehicleUrls = (paths: string[]) =>
   useQuery({
     queryKey: qk.vehicleUrls(paths),
@@ -55,6 +60,10 @@ export const useRevokeVehicle = () => useVehicleMutation((a: { id: string; reaso
 export const useSetPhysicalInspection = () =>
   useVehicleMutation((a: { id: string; required: boolean }) => svc.setPhysicalInspection(a.id, a.required));
 export const useRecordInspection = () => useVehicleMutation(svc.recordInspection);
+export const useScheduleInspection = () => useVehicleMutation(svc.scheduleInspection);
+export const useCancelInspection = () => useVehicleMutation(svc.cancelInspection);
+export const useSetReinspection = () => useVehicleMutation(svc.setReinspection);
+export const useUploadInspectionEvidence = () => useVehicleMutation(svc.uploadInspectionEvidence);
 export const useReviewRenewal = () =>
   useVehicleMutation((a: { id: string; kind: VehicleDocumentKind; accept: boolean; reason: string }) =>
     svc.reviewDocumentRenewal(a.id, a.kind, a.accept, a.reason),

@@ -2,7 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { ComponentProps } from 'react';
 
 import { STATUS_LABEL } from '@/domain/job-status';
-import type { ChecklistItem } from '@/domain/vehicle';
+import type { ChecklistItem, LegacyChecklistItem } from '@/domain/vehicle';
 import type {
   AppRole,
   CollectorStatus,
@@ -183,14 +183,17 @@ export const DOCUMENT_KIND_INFO: Record<VehicleDocumentKind, { label: string; hi
   roadworthiness: { label: 'Roadworthiness certificate', hint: 'Current DVLA roadworthy certificate', icon: 'clipboard-check-outline' },
 };
 
-export const CHECKLIST_INFO: Record<ChecklistItem, { label: string; detail: string }> = {
-  good_condition: { label: 'Good physical and mechanical condition', detail: 'Engine, brakes, lights and tyres in working order' },
-  no_significant_damage: { label: 'Free from significant damage', detail: 'No structural damage, sharp edges or broken panels' },
+export const CHECKLIST_INFO: Record<ChecklistItem | LegacyChecklistItem, { label: string; detail: string }> = {
   clean_and_hygienic: { label: 'Clean, hygienic and maintained', detail: 'No build-up of waste residue, odour or pests' },
-  suitable_for_waste: { label: 'Suitable for waste collection', detail: 'Capacity and design fit the service tier' },
-  leak_proof: { label: 'Prevents leakage and spillage', detail: 'Sealed compartment, covers or nets in place' },
+  mechanical_condition: { label: 'Good mechanical condition', detail: 'Engine, brakes, steering, lights and tyres in working order' },
+  no_significant_damage: { label: 'Free from significant physical damage', detail: 'No structural damage, sharp edges or broken panels' },
   roadworthy: { label: 'Safe and roadworthy', detail: 'Safe to drive loaded on public roads' },
+  waste_storage_capacity: { label: 'Adequate waste storage capacity', detail: 'Compartment size and design fit the service tier' },
+  leak_proof: { label: 'Prevents leakage and spillage', detail: 'Sealed compartment, covers or nets in place' },
+  safety_equipment: { label: 'Safety equipment present', detail: 'Reflective markings, gloves, first-aid kit and fire extinguisher where required' },
   regulatory_compliant: { label: 'Meets road safety and waste transport rules', detail: 'Valid plates, markings and permits' },
+  good_condition: { label: 'Good physical and mechanical condition', detail: 'Earlier checklist item' },
+  suitable_for_waste: { label: 'Suitable for waste collection', detail: 'Earlier checklist item' },
 };
 
 export const INSPECTION_METHOD: Record<InspectionMethod, { label: string; icon: IconName }> = {

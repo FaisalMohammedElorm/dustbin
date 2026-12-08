@@ -5,7 +5,10 @@ import { supabasePublishableKey, supabaseUrl } from '@/lib/supabase';
 import { getSupabase, rpc, unwrap } from '@/services/client';
 import { compressImage, type LocalPhoto } from '@/services/photos';
 import type {
+  InspectionEvidence,
   InspectionMethod,
+  VehicleAppointment,
+  VehicleDocumentHistory,
   Vehicle,
   VehicleDocument,
   VehicleDocumentKind,
@@ -95,9 +98,26 @@ export async function fetchVehicleInspections(vehicleId: string) {
   return unwrap<VehicleInspection[]>(
     await getSupabase()
       .from('vehicle_inspections')
-      .select('*, inspector:profiles!vehicle_inspections_inspector_id_fkey(full_name)')
+      .select('*, inspector:profiles!vehicle_inspections_inspector_id_fkey(full_name), evidence:vehicle_inspection_evidence(id, storage_path, mime_type, caption, uploaded_at)')
       .eq('vehicle_id', vehicleId)
       .order('id', { ascending: false }),
+  );
+}
+
+export async function fetchVehicleAppointments(vehicleId: string) {
+  return unwrap<VehicleAppointment[]>(
+    await getSupabase()
+      .from('vehicle_inspection_appointments')
+      .select('*')
+      .eq('vehicle_id', vehicleId)
+      .order('scheduled_for', { ascending: false })
+      .limit(20),
+  );
+}
+
+export async function fetchDocumentHistory(vehicleId: string) {
+  return unwrap<VehicleDocumentHistory[]>(
+    await getSupabase().from('vehicle_document_history').select('*').eq('vehicle_id', vehicleId).order('id', { ascending: false }).limit(50),
   );
 }
 
@@ -236,7 +256,7 @@ export async function uploadVehicleDocument(a: {
     p_document_number: a.documentNumber,
     p_expires_on: a.expiresOn,
   });
-  await removeReplaced(a.replacing);
+  // Replaced documents are kept on the server as document history (not deleted).
   return row;
 }
 
@@ -290,6 +310,8 @@ export type InspectionInput = {
   location: string;
   notes: string;
   inspectedAt: string | null;
+  /** Optional periodic re-inspection date (ISO date). */
+  nextDue?: string | null;
 };
 export const recordInspection = (i: InspectionInput) =>
   rpc<VehicleInspection>('record_vehicle_inspection', {
@@ -299,7 +321,45 @@ export const recordInspection = (i: InspectionInput) =>
     p_location: i.location,
     p_notes: i.notes,
     p_inspected_at: i.inspectedAt,
+    p_next_due: i.nextDue ?? null,
   });
+
+export const scheduleInspection = (a: { vehicleId: string; scheduledFor: string; location: string; notes: string }) =>
+  rpc<VehicleAppointment>('schedule_vehicle_inspection', {
+    p_vehicle_id: a.vehicleId,
+    p_scheduled_for: a.scheduledFor,
+    p_location: a.location,
+    p_notes: a.notes,
+  });
+export const cancelInspection = (a: { id: number; reason: string }) =>
+  rpc<VehicleAppointment>('cancel_vehicle_inspection', { p_appointment_id: a.id, p_reason: a.reason });
+export const setReinspection = (a: { vehicleId: string; dueOn: string | null; reason: string }) =>
+  rpc<Vehicle>('set_vehicle_reinspection', { p_vehicle_id: a.vehicleId, p_due_on: a.dueOn, p_reason: a.reason });
+
+/** Inspector photo or PDF attached to a recorded inspection (dispatch only). */
+export async function uploadInspectionEvidence(a: {
+  vehicleId: string;
+  inspectionId: number;
+  file: PickedDocument;
+  caption: string;
+  onProgress?: ProgressFn;
+}) {
+  let upload: UploadFile;
+  if (a.file.mimeType === 'application/pdf') {
+    upload = { uri: a.file.uri, mimeType: 'application/pdf', name: 'evidence.pdf' };
+  } else {
+    const img = await compressImage(a.file);
+    upload = { uri: img.uri, mimeType: 'image/jpeg', name: 'evidence.jpg' };
+  }
+  const path = `inspections/${a.vehicleId}/${a.inspectionId}/${fileName(upload.mimeType === 'application/pdf' ? 'pdf' : 'jpg')}`;
+  await uploadWithProgress(path, upload, a.onProgress);
+  return rpc<InspectionEvidence>('add_inspection_evidence', {
+    p_inspection_id: a.inspectionId,
+    p_storage_path: path,
+    p_mime_type: upload.mimeType,
+    p_caption: a.caption,
+  });
+}
 
 export const reviewDocumentRenewal = (vehicleId: string, kind: VehicleDocumentKind, accept: boolean, reason: string) =>
   rpc<VehicleDocument>('review_document_renewal', { p_vehicle_id: vehicleId, p_kind: kind, p_accept: accept, p_reason: reason });

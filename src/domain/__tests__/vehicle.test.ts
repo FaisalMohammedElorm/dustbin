@@ -97,6 +97,10 @@ describe('operateBlock', () => {
     const expired = { ...approvedVehicle, documents: [{ expires_on: iso(-2) }] };
     expect(operateBlock({ status: 'approved' }, expired, TODAY)?.title).toBe('Vehicle document expired');
   });
+  it('blocks an approved vehicle overdue for re-inspection', () => {
+    expect(operateBlock({ status: 'approved' }, { ...approvedVehicle, next_inspection_due: iso(-1) }, TODAY)?.title).toBe('Re-inspection overdue');
+    expect(operateBlock({ status: 'approved' }, { ...approvedVehicle, next_inspection_due: iso(5) }, TODAY)).toBeNull();
+  });
   it('shows the dispatch reason for info requests', () => {
     expect(operateBlock({ status: 'approved' }, { ...approvedVehicle, status: 'info_required', status_reason: 'Retake plate' }, TODAY)?.message).toBe('Retake plate');
   });

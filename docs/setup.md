@@ -28,6 +28,7 @@ Always add dependencies with `npx expo install <pkg>` so versions match SDK 57.
 In Supabase → Authentication:
 
 - **Email provider:** enabled. Decide whether "Confirm email" is on. The app supports both: when confirmation is required, sign-up shows a "Check your email" screen.
+- **Production settings** (SMTP, rate limits, push worker, pg_cron, Vault secrets) are in [deployment.md](deployment.md).
 - **Password recovery:** the app uses a one-time code rather than a deep link. Edit the **Reset Password** email template so it includes the code, for example:
 
   ```html

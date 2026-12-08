@@ -16,10 +16,13 @@ import { ErrorState } from '@/components/ui/states';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/features/auth/auth-provider';
 import { useRealtimeSync } from '@/features/jobs/hooks';
+import { usePushNotifications } from '@/features/notifications/push';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { installGlobalErrorHandlers, reportError } from '@/lib/monitoring';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 SplashScreen.preventAutoHideAsync();
+installGlobalErrorHandlers();
 
 function useNavTheme(): Theme {
   const dark = useColorScheme() === 'dark';
@@ -85,6 +88,7 @@ function HideSplash({ children }: { children: React.ReactNode }) {
 function RootNavigator() {
   const { session, profile, initializing, profileError } = useAuth();
   useRealtimeSync(profile?.id ?? null);
+  usePushNotifications(profile);
 
   useEffect(() => {
     // Hand over from the native splash to the animated one immediately.
@@ -133,6 +137,7 @@ function RootNavigator() {
               <Stack.Screen name="assign/[id]" options={{ presentation: 'modal', title: 'Assign collector' }} />
               <Stack.Screen name="job-amount/[id]" options={{ presentation: 'modal', title: 'Record amount' }} />
               <Stack.Screen name="vehicle-review/[id]" options={{ title: 'Vehicle review' }} />
+              <Stack.Screen name="announcement" options={{ presentation: 'modal', title: 'Send announcement' }} />
             </Stack.Protected>
 
             <Stack.Protected guard={role === 'partner'}>
@@ -146,6 +151,10 @@ function RootNavigator() {
             <Stack.Screen name="help" options={{ title: 'Help & support' }} />
             <Stack.Screen name="new-ticket" options={{ presentation: 'modal', title: 'Contact support' }} />
             <Stack.Screen name="privacy" options={{ title: 'Privacy' }} />
+            <Stack.Screen name="terms" options={{ title: 'Terms of service' }} />
+            <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />
+            <Stack.Screen name="change-password" options={{ presentation: 'modal', title: 'Change password' }} />
+            <Stack.Screen name="delete-account" options={{ title: 'Delete account' }} />
           </Stack.Protected>
         </Stack>
       )}
@@ -157,6 +166,9 @@ function RootNavigator() {
 
 /** Route-level error boundary (expo-router renders this when a screen throws). */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    reportError('render', error);
+  }, [error]);
   return (
     <Screen scroll={false} contentStyle={styles.center}>
       <ErrorState title="Something went wrong" error={error} />

@@ -99,8 +99,30 @@ export default function ProfileScreen() {
             <MenuRow icon="recycle" label="Recycling drop-offs" onPress={() => router.navigate('/collector/dropoffs')} />
           </>
         ) : null}
+        {profile.role === 'ops' || profile.role === 'partner' ? (
+          <>
+            <Divider />
+            <MenuRow icon="bell-outline" label="Notifications" detail="Alerts and updates" onPress={() => router.push('/inbox')} />
+          </>
+        ) : null}
+        {profile.role === 'ops' ? (
+          <>
+            <Divider />
+            <MenuRow icon="bullhorn-outline" label="Send announcement" detail="Message customers, collectors or partners" onPress={() => router.push('/announcement')} />
+          </>
+        ) : null}
         <Divider />
-        <MenuRow icon="bell-cog-outline" label="Notification preferences" onPress={() => router.push('/notification-settings')} />
+        <MenuRow icon="bell-cog-outline" label="Notification preferences" detail="Push and in-app" onPress={() => router.push('/notification-settings')} />
+      </Card>
+
+      <Card style={styles.menu}>
+        <MenuRow icon="lock-reset" label="Change password" onPress={() => router.push('/change-password')} />
+        {profile.role !== 'ops' ? (
+          <>
+            <Divider />
+            <MenuRow icon="account-remove-outline" label="Delete account" onPress={() => router.push('/delete-account')} />
+          </>
+        ) : null}
       </Card>
 
       <Card style={styles.menu}>
@@ -108,13 +130,18 @@ export default function ProfileScreen() {
         <Divider />
         <MenuRow icon="shield-lock-outline" label="Privacy" onPress={() => router.push('/privacy')} />
         <Divider />
+        <MenuRow icon="file-document-outline" label="Terms of service" onPress={() => router.push('/terms')} />
+        <Divider />
         <MenuRow icon="logout" label={signingOut ? 'Signing out…' : 'Sign out'} destructive onPress={onSignOut} trailing={<View />} />
       </Card>
 
       <View style={styles.footer}>
         <BrandMark size="sm" />
         <AppText variant="caption">{TAGLINE}</AppText>
-        <AppText variant="caption">Version {Constants.expoConfig?.version ?? '—'}</AppText>
+        <AppText variant="caption">
+          Version {Constants.expoConfig?.version ?? '—'}
+          {Constants.nativeBuildVersion ? ` (${Constants.nativeBuildVersion})` : ''}
+        </AppText>
       </View>
     </Screen>
   );

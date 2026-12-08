@@ -32,5 +32,7 @@ export const qk = {
   vehicleQueue: ['vehicles', 'queue'] as const,
   vehicleEvents: (id: string) => ['vehicles', 'events', id] as const,
   vehicleInspections: (id: string) => ['vehicles', 'inspections', id] as const,
+  vehicleAppointments: (id: string) => ['vehicles', 'appointments', id] as const,
+  documentHistory: (id: string) => ['vehicles', 'document-history', id] as const,
   vehicleUrls: (paths: string[]) => ['vehicle-urls', ...paths] as const,
 };

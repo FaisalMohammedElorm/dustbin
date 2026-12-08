@@ -1,20 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useForm, useWatch } from 'react-hook-form';
 
-import { BrandMark } from '@/components/brand-mark';
 import { Button } from '@/components/ui/button';
 import { FormTextField, PasswordField } from '@/components/ui/form-fields';
 import { Notice } from '@/components/ui/layout';
-import { Screen } from '@/components/ui/screen';
+import { PasswordStrength } from '@/components/ui/password-strength';
 import { EmptyState } from '@/components/ui/states';
 import { AppText } from '@/components/ui/text';
-import { Motion, Spacing } from '@/constants/theme';
+import { authErrorMessage } from '@/features/auth/auth-errors';
+import { AuthScreen, AuthSwitch } from '@/features/auth/auth-layout';
 import { useAuth } from '@/features/auth/auth-provider';
-import { errorMessage } from '@/lib/format';
 import { signUpSchema, type SignUpValues } from '@/validation/schemas';
 
 export default function SignUp() {
@@ -25,6 +22,7 @@ export default function SignUp() {
     resolver: zodResolver(signUpSchema),
     defaultValues: { email: '', password: '', confirmPassword: '' },
   });
+  const password = useWatch({ control, name: 'password' });
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
@@ -32,13 +30,13 @@ export default function SignUp() {
       const { needsConfirmation } = await signUp(values.email, values.password);
       if (needsConfirmation) setConfirmEmail(values.email.trim());
     } catch (e) {
-      setError(errorMessage(e));
+      setError(authErrorMessage(e));
     }
   });
 
   if (confirmEmail) {
     return (
-      <Screen edges={['bottom']} contentStyle={styles.center}>
+      <AuthScreen title="Almost there" subtitle="Confirm your email to finish creating your account.">
         <EmptyState
           icon="email-check-outline"
           title="Check your email"
@@ -46,20 +44,23 @@ export default function SignUp() {
           actionLabel="Go to sign in"
           onAction={() => router.replace('/sign-in')}
         />
-      </Screen>
+      </AuthScreen>
     );
   }
 
   return (
-    <Screen edges={['bottom']}>
-      <Animated.View entering={FadeInDown.duration(Motion.base)} style={styles.header}>
-        <BrandMark size="md" />
-        <AppText variant="display">Create your account</AppText>
-        <AppText variant="body" color="textSecondary">
-          Customers, collectors and recycling partners all start here.
-        </AppText>
-      </Animated.View>
-
+    <AuthScreen
+      title="Create your account"
+      subtitle="Customers, collectors and recycling partners all start here."
+      footer={
+        <AuthSwitch prompt="Already registered?">
+          <Link href="/sign-in" replace accessibilityRole="link">
+            <AppText variant="bodyStrong" color="primary">
+              Sign in
+            </AppText>
+          </Link>
+        </AuthSwitch>
+      }>
       {error ? (
         <Notice tone="danger" icon="alert-circle-outline">
           {error}
@@ -76,38 +77,16 @@ export default function SignUp() {
         textContentType="emailAddress"
         placeholder="you@example.com"
       />
-      <PasswordField
-        control={control}
-        name="password"
-        label="Password"
-        autoComplete="new-password"
-        textContentType="newPassword"
-        hint="At least 8 characters, with a letter and a number."
-      />
+      <PasswordField control={control} name="password" label="Password" autoComplete="new-password" textContentType="newPassword" />
+      <PasswordStrength value={password} />
       <PasswordField control={control} name="confirmPassword" label="Confirm password" autoComplete="new-password" textContentType="newPassword" />
 
       <Button title="Create account" onPress={onSubmit} loading={formState.isSubmitting} />
 
       <AppText variant="caption" align="center">
-        By continuing you agree to DustBin Africa collecting the details needed to arrange pickups. See Privacy in your profile.
+        By continuing you agree to the DustBin Africa Terms and to us collecting the details needed to arrange pickups. You can
+        read both under Privacy and Terms in your profile.
       </AppText>
-
-      <View style={styles.switch}>
-        <AppText variant="body" color="textSecondary">
-          Already registered?
-        </AppText>
-        <Link href="/sign-in" replace accessibilityRole="link">
-          <AppText variant="bodyStrong" color="primary">
-            Sign in
-          </AppText>
-        </Link>
-      </View>
-    </Screen>
+    </AuthScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  header: { gap: Spacing.two, marginBottom: Spacing.two },
-  center: { flexGrow: 1, justifyContent: 'center' },
-  switch: { flexDirection: 'row', gap: Spacing.one + 2, justifyContent: 'center', flexWrap: 'wrap' },
-});

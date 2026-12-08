@@ -20,7 +20,7 @@ import { TextField } from '@/components/ui/text-field';
 import { CHECKLIST_INFO, COLLECTOR_STATUS, DOCUMENT_KIND_INFO, INSPECTION_METHOD, PHOTO_KIND_INFO } from '@/constants/labels';
 import { Radius, Spacing } from '@/constants/theme';
 import { formatGhanaPhone, telUrl } from '@/domain/phone';
-import { CHECKLIST_ITEMS, formatIsoDate, missingRequirements, requiredDocuments, requiredPhotos, type ChecklistItem } from '@/domain/vehicle';
+import { CHECKLIST_ITEMS, formatIsoDate, missingRequirements, parseDisplayDate, requiredDocuments, requiredPhotos, type ChecklistItem } from '@/domain/vehicle';
 import {
   useApproveVehicle,
   useRecordInspection,
@@ -37,6 +37,7 @@ import {
   useVehicleUrls,
 } from '@/features/vehicles/hooks';
 import { ImagePreview } from '@/features/vehicles/image-preview';
+import { DocumentHistoryList, InspectionBookings, InspectionEvidence, ReinspectionCard } from '@/features/vehicles/inspection-admin';
 import { requirementLabel } from '@/features/vehicles/requirement-label';
 import { ExpiryBadge, openStoredFile } from '@/features/vehicles/upload-slots';
 import { VehicleDetailsCard, VehicleHistory, VehicleStatusBadge, vehicleTitle } from '@/features/vehicles/vehicle-sections';
@@ -192,6 +193,7 @@ function ReviewBody({ vehicle: v, refreshing, onRefresh }: { vehicle: VehicleFor
       </Section>
       <PhotoGrid vehicle={v} urls={urls.data ?? {}} />
       <DocumentsReview vehicle={v} urls={urls.data ?? {}} onRejectRenewal={(kind) => setReasonFor({ action: 'renewal_reject', kind })} />
+      <DocumentHistoryList vehicleId={v.id} />
     </>
   );
   const right = (
@@ -207,8 +209,12 @@ function ReviewBody({ vehicle: v, refreshing, onRefresh }: { vehicle: VehicleFor
           />
         </Card>
       ) : null}
-      {reviewing ? <InspectionForm vehicleId={v.id} physicalRequired={v.physical_inspection_required} /> : null}
+      <InspectionBookings vehicle={v} />
+      {reviewing || v.status === 'approved' || v.status === 'suspended' ? (
+        <InspectionForm vehicleId={v.id} physicalRequired={v.physical_inspection_required} periodic={!reviewing} />
+      ) : null}
       <InspectionList vehicleId={v.id} submittedAt={v.submitted_at} />
+      <ReinspectionCard vehicle={v} />
       {actions.length ? (
         <Section title="Decision">
           <View style={styles.actions}>{actions}</View>
@@ -395,9 +401,10 @@ function DocumentsReview({
 
 type Answer = 'pass' | 'fail' | null;
 
-function InspectionForm({ vehicleId, physicalRequired }: { vehicleId: string; physicalRequired: boolean }) {
+function InspectionForm({ vehicleId, physicalRequired, periodic }: { vehicleId: string; physicalRequired: boolean; periodic: boolean }) {
   const record = useRecordInspection();
-  const [method, setMethod] = useState<InspectionMethod>('remote');
+  const [method, setMethod] = useState<InspectionMethod>(periodic ? 'physical' : 'remote');
+  const [nextDue, setNextDue] = useState('');
   const [answers, setAnswers] = useState<Record<ChecklistItem, Answer>>(
     () => Object.fromEntries(CHECKLIST_ITEMS.map((k) => [k, null])) as Record<ChecklistItem, Answer>,
   );
@@ -412,6 +419,17 @@ function InspectionForm({ vehicleId, physicalRequired }: { vehicleId: string; ph
     if (answered < CHECKLIST_ITEMS.length) return setError('Answer every checklist item.');
     if (method === 'physical' && location.trim().length < 2) return setError('Enter where the physical inspection took place.');
     if (failed.length && notes.trim().length < 5) return setError('Add a note explaining the failed checks.');
+    const nextDueIso = nextDue.trim() ? parseDisplayDate(nextDue) : null;
+    if (nextDue.trim() && !nextDueIso) return setError('Enter the next re-inspection date as DD/MM/YYYY.');
+    if (periodic && failed.length) {
+      const ok = await confirm(
+        'Record a failed re-inspection?',
+        'The vehicle will be suspended and the collector taken offline until it passes.',
+        'Record and suspend',
+        true,
+      );
+      if (!ok) return;
+    }
     try {
       await record.mutateAsync({
         vehicleId,
@@ -420,7 +438,9 @@ function InspectionForm({ vehicleId, physicalRequired }: { vehicleId: string; ph
         location: location.trim(),
         notes: notes.trim(),
         inspectedAt: null,
+        nextDue: nextDueIso,
       });
+      setNextDue('');
       setAnswers(Object.fromEntries(CHECKLIST_ITEMS.map((k) => [k, null])) as Record<ChecklistItem, Answer>);
       setNotes('');
       notify(failed.length ? 'Inspection recorded: not passed' : 'Inspection recorded: passed');
@@ -430,7 +450,7 @@ function InspectionForm({ vehicleId, physicalRequired }: { vehicleId: string; ph
   }
 
   return (
-    <Section title="Inspection checklist">
+    <Section title={periodic ? 'Re-inspection checklist' : 'Inspection checklist'}>
       <Card>
         <ChipGroup
           value={method}
@@ -460,9 +480,20 @@ function InspectionForm({ vehicleId, physicalRequired }: { vehicleId: string; ph
         ))}
         {method === 'physical' ? <TextField label="Inspection location" value={location} onChangeText={setLocation} placeholder="e.g. DustBin yard, Kasoa" maxLength={200} /> : null}
         <TextField label={failed.length ? 'Notes (required for failed checks)' : 'Notes (optional)'} value={notes} onChangeText={setNotes} multiline maxLength={1000} />
+        <TextField
+          label="Next re-inspection (optional)"
+          value={nextDue}
+          onChangeText={setNextDue}
+          placeholder="DD/MM/YYYY"
+          keyboardType="numbers-and-punctuation"
+          maxLength={10}
+          hint="Require a periodic re-inspection by this date. Photos and documents can be attached after recording."
+        />
         {failed.length ? (
           <Notice tone="danger" icon="alert-octagon-outline">
-            {`${failed.length} check${failed.length > 1 ? 's' : ''} failed. A vehicle that fails any check cannot be approved; request information or reject it.`}
+            {periodic
+              ? `${failed.length} check${failed.length > 1 ? 's' : ''} failed. Recording this suspends the vehicle until it passes a new inspection.`
+              : `${failed.length} check${failed.length > 1 ? 's' : ''} failed. A vehicle that fails any check cannot be approved; request information or reject it.`}
           </Notice>
         ) : null}
         {error ? <Notice tone="danger">{error}</Notice> : null}
@@ -486,7 +517,10 @@ function InspectionList({ vehicleId, submittedAt }: { vehicleId: string; submitt
     <Card>
       <Collapsible title="Inspection records" icon="clipboard-text-clock-outline" summary={`${inspections.data.length} recorded`} initiallyOpen>
         {inspections.data.map((i) => {
-          const failed = CHECKLIST_ITEMS.filter((k) => i.checklist[k] !== true);
+          // Use the inspection's own keys: older inspections used an earlier checklist.
+          const failed = Object.entries(i.checklist as Record<string, boolean>)
+            .filter(([, passed]) => passed !== true)
+            .map(([k]) => k as keyof typeof CHECKLIST_INFO);
           const stale = submittedAt != null && i.created_at < submittedAt;
           return (
             <View key={i.id} style={styles.inspection}>
@@ -502,7 +536,7 @@ function InspectionList({ vehicleId, submittedAt }: { vehicleId: string; submitt
               </AppText>
               {failed.length ? (
                 <AppText variant="caption" color="danger">
-                  Failed: {failed.map((k) => CHECKLIST_INFO[k].label).join('; ')}
+                  Failed: {failed.map((k) => CHECKLIST_INFO[k]?.label ?? k).join('; ')}
                 </AppText>
               ) : null}
               {i.notes ? (
@@ -510,6 +544,7 @@ function InspectionList({ vehicleId, submittedAt }: { vehicleId: string; submitt
                   {i.notes}
                 </AppText>
               ) : null}
+              <InspectionEvidence vehicleId={vehicleId} inspection={i} />
             </View>
           );
         })}

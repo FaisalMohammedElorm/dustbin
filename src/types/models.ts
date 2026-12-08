@@ -234,11 +234,14 @@ export interface AppNotification {
   id: string;
   job_id: string | null;
   vehicle_id: string | null;
+  category: NotificationCategory;
   title: string;
   body: string;
   read_at: string | null;
   created_at: string;
 }
+
+export type NotificationCategory = 'job' | 'payment' | 'vehicle' | 'account' | 'security' | 'announcement' | 'support';
 
 export interface SupportTicket {
   id: string;
@@ -285,6 +288,8 @@ export interface Vehicle {
   review_started_at: string | null;
   decided_at: string | null;
   approved_at: string | null;
+  /** Periodic re-inspection deadline set by dispatch (ISO date). */
+  next_inspection_due: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -336,6 +341,42 @@ export interface VehicleInspection {
   inspected_at: string;
   created_at: string;
   inspector: Pick<Profile, 'full_name'> | null;
+  evidence?: Pick<InspectionEvidence, 'id' | 'storage_path' | 'mime_type' | 'caption' | 'uploaded_at'>[];
+}
+
+export interface InspectionEvidence {
+  id: number;
+  inspection_id: number;
+  storage_path: string;
+  mime_type: 'image/jpeg' | 'application/pdf';
+  caption: string | null;
+  uploaded_at: string;
+}
+
+export interface VehicleAppointment {
+  id: number;
+  vehicle_id: string;
+  scheduled_for: string;
+  location: string;
+  notes: string | null;
+  purpose: 'verification' | 'reinspection';
+  status: 'scheduled' | 'completed' | 'cancelled' | 'missed';
+  cancel_reason: string | null;
+  inspection_id: number | null;
+  created_at: string;
+}
+
+export interface VehicleDocumentHistory {
+  id: number;
+  vehicle_id: string;
+  kind: VehicleDocumentKind;
+  storage_path: string;
+  mime_type: 'image/jpeg' | 'application/pdf';
+  document_number: string | null;
+  expires_on: string | null;
+  uploaded_at: string;
+  outcome: 'superseded' | 'renewal_rejected' | 'renewal_replaced';
+  recorded_at: string;
 }
 
 export interface VehicleEvent {

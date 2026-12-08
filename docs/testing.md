@@ -4,12 +4,16 @@
 | --- | --- |
 | `npm test` | Jest (`jest-expo` preset). Unit tests for the domain rules and validation in `src/**/__tests__`: status transitions and available actions per role, money formatting, service availability by locality, vehicle requirements per type, missing-requirement lists, operate/blocked messages for every vehicle status, document expiry states, date and registration parsing, photo validation (size, type, EXIF age), Ghana phone normalisation, scheduling windows, distances, payment-status summaries, and every Zod form schema. |
 | `npm run test:db` | Database integration test (`supabase/tests/workflow.test.mjs`). Applies the real migration to PGlite (Postgres in WASM) with a Supabase shim, then acts as six users to verify registration rules, idempotent requests, RLS isolation, collector verification gating, the atomic claim race, step-by-step transitions with photo requirements, payments, ratings, stats, notifications, assignment/decline/failure/reopen/cancel, quote-only services, storage upload/read policies, absence of customer pricing (column grants, `available_jobs` shape), and the full vehicle verification lifecycle: requirements per type, duplicate plates, bypass attempts by direct RPC/table/storage calls, ops-only actions, checklist and physical inspection rules, approval, suspension with job release, revocation, expiry, reminders, document renewal and vehicle replacement. |
+| (both suites above) | Also cover password strength rules, auth error wording (no account enumeration), change-password validation, overdue re-inspection blocking, push token registration/rotation/privacy, the push queue (claim, success, retry backoff, receipts, uninstalled devices), notification events (request received, new-job alerts only to eligible online collectors, problem/complaint/registration alerts to dispatch, ticket updates, scheduled reminders, password-change security alert, announcements and opt-outs), 30/14/7/1-day document reminders, document history, inspection booking/reminders/evidence, periodic and failed re-inspections, open-pickup limits, account deletion (customer and collector) and error-log scrubbing/rate limits. |
 | `npx tsc --noEmit` | Strict typecheck, including typed routes. Run `npx expo start` once after adding routes to regenerate `.expo/types`. |
 | `npx expo lint` | ESLint (`eslint-config-expo`) including React Compiler rules |
 | `npx expo-doctor` | Dependency and config checks |
 | `npx expo export --platform android` | Confirms the app bundles |
 
 ## Not yet covered
+
+- **Push delivery on real devices.** This needs FCM/APNs credentials, an EAS project ID and a development build (see deployment.md). The server queue and worker logic are tested; the Expo API call itself is not.
+- **Password reset email delivery.** This needs the Supabase project restored and SMTP configured. The flow is unit-tested only.
 
 - **Component and screen tests** (React Native Testing Library). Add these for the wizard and collector workflow once the UI settles.
 - **End-to-end tests** against a real Supabase project (Maestro is recommended for Expo). The DB test covers server rules, but not network, Realtime or Storage behaviour on a device.

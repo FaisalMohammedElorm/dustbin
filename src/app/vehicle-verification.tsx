@@ -15,6 +15,7 @@ import { Spacing } from '@/constants/theme';
 import { canRenewDocuments, expiryState, isEditable, requiredDocuments, requiredPhotos } from '@/domain/vehicle';
 import { useProfile } from '@/features/auth/auth-provider';
 import { useComplianceCheck, useMyVehicle, useStartVehicleApplication, useVehicleUrls } from '@/features/vehicles/hooks';
+import { DocumentHistoryList, UpcomingInspection } from '@/features/vehicles/inspection-admin';
 import { DocumentSlot, PhotoSlot } from '@/features/vehicles/upload-slots';
 import { VehicleDetailsCard, VehicleHistory, VehicleStatusHero } from '@/features/vehicles/vehicle-sections';
 import { confirm, notify } from '@/lib/dialogs';
@@ -90,6 +91,7 @@ export default function VehicleVerification() {
         ) : undefined
       }>
       <VehicleStatusHero vehicle={v} />
+      <UpcomingInspection vehicle={v} />
 
       {v.status_reason && ['info_required', 'rejected', 'suspended', 'expired'].includes(v.status) ? (
         <Notice tone={v.status === 'info_required' ? 'warning' : 'danger'} icon="message-alert-outline">
@@ -150,6 +152,7 @@ export default function VehicleVerification() {
         </Section>
       ) : null}
 
+      <DocumentHistoryList vehicleId={v.id} />
       <VehicleHistory vehicleId={v.id} />
 
       {v.status !== 'not_submitted' ? (

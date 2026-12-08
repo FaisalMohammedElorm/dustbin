@@ -11,6 +11,15 @@ export const isSupabaseConfigured = /^https?:\/\//.test(supabaseUrl) && supabase
 
 let client: SupabaseClient | null = null;
 
+/** Requests that hang (weak mobile signal) fail after 45 s so the UI can offer a retry. */
+const REQUEST_TIMEOUT_MS = 45_000;
+const fetchWithTimeout: typeof fetch = (input, init) => {
+  if (init?.signal) return fetch(input, init);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+};
+
 if (isSupabaseConfigured) {
   client = createClient(supabaseUrl, supabasePublishableKey, {
     auth: {
@@ -19,6 +28,7 @@ if (isSupabaseConfigured) {
       persistSession: true,
       detectSessionInUrl: false,
     },
+    global: { fetch: fetchWithTimeout },
   });
 
   if (Platform.OS !== 'web') {

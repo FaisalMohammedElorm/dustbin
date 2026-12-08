@@ -55,9 +55,26 @@ When a provider is chosen (for example Paystack or Hubtel):
 3. **Provider → Edge Function `payments-webhook`** verifies the signature, then updates `payments.status` (`successful`/`failed`) with the service role.
 4. The app sees the change through Realtime on `payments`. A client-side "success" screen is never treated as proof.
 
-## Push notifications integration point (not implemented)
+## Push notifications (implemented)
 
-Notifications (job and vehicle) are already written to `public.notifications` by triggers and functions. To deliver push:
+| Piece | Where |
+| --- | --- |
+| Device registration | `register_push_token(p_token, p_platform, p_device_name, p_app_version)` and `unregister_push_token(p_token)`. A token moves to whoever signed in on the device last; there is a limit of 10 active devices per account. |
+| Client | `src/features/notifications/push.ts`: permission at a chosen moment (Notification preferences toggle), Android channel, token rotation, foreground display, tap deep links (warm and cold start), and unregister on sign-out and account deletion. |
+| Queue | Every row in `notifications` gets `push_status` (`pending` only when the user has a device). The statement trigger calls `invoke_background_worker('push')` through pg_net. |
+| Worker | Edge Function `supabase/functions/background-worker`. It calls `claim_push_batch`, sends via the Expo Push API (100 per request), then calls `complete_push` / `fail_push` (backoff 1/4/9/16 minutes, 5 attempts, 24 h expiry). After 15 minutes it calls `push_receipts_due` and `record_push_receipts`, and `DeviceNotRegistered` disables the token. Service role only. |
+| Payload | `title`, `body` (no personal details), and `data: { notificationId, jobId, vehicleId, category }`, used for routing only. |
 
-1. Add `expo-notifications`, request permission at a meaningful moment, and store the Expo push token in a `push_tokens` table (one row per device).
-2. Add a Database Webhook or Edge Function on `notifications` INSERT that sends through the Expo Push API using the service role, de-duplicating per notification id.
+Setup steps are in [deployment.md](deployment.md).
+
+## Account, security and operations RPCs
+
+| RPC | Who | Notes |
+| --- | --- | --- |
+| `delete_my_account(p_confirmation 'DELETE')` | customer, collector, partner | Blocked while pickups are open. Anonymises the profile, deletes addresses, devices, notifications and vehicle records, queues vehicle files for deletion, disables sign-in and revokes sessions. Financial records are kept without the name. |
+| `send_announcement(p_title, p_body, p_audience, p_important)` | ops | Audience: all, customer, collector or partner. Respects `notify_announcements` unless important. At most 5 per hour. |
+| `schedule_vehicle_inspection`, `cancel_vehicle_inspection`, `set_vehicle_reinspection`, `add_inspection_evidence` | ops | Physical inspection bookings, periodic re-inspection deadline, inspector photos/PDFs (`vehicle-files/inspections/<vehicle>/<inspection>/…`) |
+| `record_vehicle_inspection(…, p_next_due)` | ops | Also allowed on approved/suspended vehicles (periodic). A failed periodic inspection suspends the vehicle. |
+| `send_scheduled_pickup_reminders()` | ops / scheduler | About an hour before scheduled pickups |
+| `log_app_error(kind, message, stack, route, platform, version)` | anyone | Scrubbed and rate-limited client error log |
+| `health()` / `ops_health()` | anyone / ops | Uptime check; push, error and inspection counters |
