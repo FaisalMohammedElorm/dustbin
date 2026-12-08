@@ -122,7 +122,9 @@ function RootNavigator() {
 
             <Stack.Protected guard={role === 'collector'}>
               <Stack.Screen name="collector" options={{ headerShown: false }} />
-              <Stack.Screen name="collector-details" options={{ presentation: 'modal', title: 'Vehicle & service area' }} />
+              <Stack.Screen name="collector-details" options={{ presentation: 'modal', title: 'Service area' }} />
+              <Stack.Screen name="vehicle-verification" options={{ title: 'Vehicle verification' }} />
+              <Stack.Screen name="vehicle-application" options={{ presentation: 'modal', title: 'Vehicle application' }} />
               <Stack.Screen name="log-dropoff" options={{ presentation: 'modal', title: 'Log a drop-off' }} />
             </Stack.Protected>
 
@@ -130,6 +132,7 @@ function RootNavigator() {
               <Stack.Screen name="ops" options={{ headerShown: false }} />
               <Stack.Screen name="assign/[id]" options={{ presentation: 'modal', title: 'Assign collector' }} />
               <Stack.Screen name="job-amount/[id]" options={{ presentation: 'modal', title: 'Record amount' }} />
+              <Stack.Screen name="vehicle-review/[id]" options={{ title: 'Vehicle review' }} />
             </Stack.Protected>
 
             <Stack.Protected guard={role === 'partner'}>

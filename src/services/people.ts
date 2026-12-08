@@ -55,8 +55,6 @@ export async function fetchCollectorProfile(id: string) {
 
 export const setAvailability = (available: boolean) => rpc<CollectorProfile>('set_availability', { p_available: available });
 
-export const updateCollectorDetails = (vehicleType: VehicleType, plate: string, area: string) =>
-  rpc<CollectorProfile>('update_collector_details', { p_vehicle_type: vehicleType, p_vehicle_plate: plate, p_service_area: area });
 
 /** Dispatch view of collectors with their verification state. */
 export async function fetchCollectors() {

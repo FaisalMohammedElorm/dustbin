@@ -109,11 +109,13 @@ export function useRealtimeSync(userId: string | null) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, refresh(qk.payments))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dropoffs' }, refresh(qk.dropoffs))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'collector_profiles' }, refresh(['collector-profile'], qk.collectors))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'vehicles' }, refresh(qk.vehicles, ['collector-profile'], qk.available))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'vehicle_documents' }, refresh(qk.vehicles))
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
-        // A new notification usually means another user changed one of our jobs.
-        refresh(qk.notifications, qk.jobs, qk.available),
+        // A new notification usually means another user changed one of our jobs or vehicles.
+        refresh(qk.notifications, qk.jobs, qk.available, qk.vehicles),
       )
       .subscribe();
     return () => {

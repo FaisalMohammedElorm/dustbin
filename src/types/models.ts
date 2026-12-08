@@ -24,6 +24,18 @@ export type MaterialType = 'plastic' | 'metal' | 'paper' | 'glass' | 'organic' |
 export type DropoffStatus = 'pending' | 'received' | 'rejected';
 export type TicketCategory = 'complaint' | 'missed_pickup' | 'payment' | 'damage' | 'account' | 'other';
 export type TicketStatus = 'open' | 'in_progress' | 'resolved';
+export type VehicleVerificationStatus =
+  | 'not_submitted'
+  | 'pending_verification'
+  | 'under_review'
+  | 'info_required'
+  | 'approved'
+  | 'rejected'
+  | 'suspended'
+  | 'expired';
+export type VehiclePhotoKind = 'front' | 'rear' | 'left_side' | 'right_side' | 'interior' | 'waste_compartment' | 'number_plate';
+export type VehicleDocumentKind = 'registration' | 'insurance' | 'roadworthiness';
+export type InspectionMethod = 'remote' | 'physical';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -57,8 +69,7 @@ export interface ServiceCategory {
   best_for: string[];
   features: string[];
   allowed_vehicles: VehicleType[];
-  price_min_ghs: number | null;
-  price_max_ghs: number | null;
+  /** Specialised service arranged by dispatch (not offered to collectors directly). */
   quote_only: boolean;
   locality_codes: string[] | null;
 }
@@ -130,6 +141,7 @@ export interface Job {
   longitude: number | null;
   notes: string | null;
   scheduled_for: string | null;
+  /** Historical only: requests made after pricing was removed have no estimate. Never shown to customers. */
   estimate_min_ghs: number | null;
   estimate_max_ghs: number | null;
   quote_required: boolean;
@@ -165,10 +177,6 @@ export interface OpenJob {
   approx_latitude: number | null;
   approx_longitude: number | null;
   scheduled_for: string | null;
-  estimate_min_ghs: number | null;
-  estimate_max_ghs: number | null;
-  quote_required: boolean;
-  payment_method: PaymentMethod;
   has_photos: boolean;
   created_at: string;
 }
@@ -225,6 +233,7 @@ export interface CollectorStats {
 export interface AppNotification {
   id: string;
   job_id: string | null;
+  vehicle_id: string | null;
   title: string;
   body: string;
   read_at: string | null;
@@ -254,4 +263,88 @@ export interface Dropoff {
   confirmed_at: string | null;
   collector: PersonSummary | null;
   partner: (PersonSummary & { organization_name: string | null }) | null;
+}
+
+// ---------------------------------------------------------------------------
+// Vehicle verification
+// ---------------------------------------------------------------------------
+export interface Vehicle {
+  id: string;
+  collector_id: string;
+  vehicle_type: VehicleType;
+  make: string | null;
+  model: string | null;
+  registration_number: string | null;
+  year_of_manufacture: number | null;
+  colour: string | null;
+  status: VehicleVerificationStatus;
+  is_current: boolean;
+  physical_inspection_required: boolean;
+  status_reason: string | null;
+  submitted_at: string | null;
+  review_started_at: string | null;
+  decided_at: string | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VehiclePhoto {
+  vehicle_id: string;
+  kind: VehiclePhotoKind;
+  storage_path: string;
+  width: number | null;
+  height: number | null;
+  uploaded_at: string;
+}
+
+export interface VehicleDocument {
+  vehicle_id: string;
+  kind: VehicleDocumentKind;
+  storage_path: string;
+  mime_type: 'image/jpeg' | 'application/pdf';
+  document_number: string | null;
+  expires_on: string | null;
+  uploaded_at: string;
+  pending_storage_path: string | null;
+  pending_mime_type: 'image/jpeg' | 'application/pdf' | null;
+  pending_document_number: string | null;
+  pending_expires_on: string | null;
+  pending_uploaded_at: string | null;
+  reviewed_at: string | null;
+}
+
+/** A vehicle with its uploaded files (collector or dispatch view). */
+export interface VehicleWithFiles extends Vehicle {
+  photos: VehiclePhoto[];
+  documents: VehicleDocument[];
+}
+
+export interface VehicleForReview extends VehicleWithFiles {
+  collector: (PersonSummary & { collector_profile: Pick<CollectorProfile, 'status' | 'is_available' | 'service_area'> | null }) | null;
+}
+
+export interface VehicleInspection {
+  id: number;
+  vehicle_id: string;
+  inspector_id: string | null;
+  method: InspectionMethod;
+  checklist: Record<string, boolean>;
+  passed: boolean;
+  location: string | null;
+  notes: string | null;
+  inspected_at: string;
+  created_at: string;
+  inspector: Pick<Profile, 'full_name'> | null;
+}
+
+export interface VehicleEvent {
+  id: number;
+  vehicle_id: string;
+  action: string;
+  from_status: VehicleVerificationStatus | null;
+  to_status: VehicleVerificationStatus | null;
+  reason: string | null;
+  created_at: string;
+  actor: Pick<Profile, 'full_name' | 'role'> | null;
 }

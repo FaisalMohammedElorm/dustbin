@@ -26,4 +26,11 @@ export const qk = {
   dropoffList: (f: { collectorId?: string; partnerId?: string }) => ['dropoffs', 'list', f] as const,
   dropoff: (id: string) => ['dropoffs', 'detail', id] as const,
   signedUrls: (paths: string[]) => ['signed-urls', ...paths] as const,
+  vehicles: ['vehicles'] as const,
+  myVehicle: (collectorId: string) => ['vehicles', 'mine', collectorId] as const,
+  vehicle: (id: string) => ['vehicles', 'detail', id] as const,
+  vehicleQueue: ['vehicles', 'queue'] as const,
+  vehicleEvents: (id: string) => ['vehicles', 'events', id] as const,
+  vehicleInspections: (id: string) => ['vehicles', 'inspections', id] as const,
+  vehicleUrls: (paths: string[]) => ['vehicle-urls', ...paths] as const,
 };

@@ -10,7 +10,7 @@ import { ChipGroup } from '@/components/ui/option-card';
 import { Screen } from '@/components/ui/screen';
 import { AppText } from '@/components/ui/text';
 import { PAYMENT_METHODS } from '@/constants/labels';
-import { formatEstimate, formatGhs } from '@/domain/pricing';
+import { formatGhs } from '@/domain/pricing';
 import { useCreatePayout } from '@/features/collector/hooks';
 import { useJob, useRecordPayment, useSetFinalAmount } from '@/features/jobs/hooks';
 import { errorMessage } from '@/lib/format';
@@ -57,9 +57,7 @@ export default function JobAmount() {
     <Screen edges={['bottom']} footer={<Button title="Save" onPress={onSubmit} loading={formState.isSubmitting} />}>
       {j ? (
         <Notice icon="information-outline">
-          {`${j.reference} · estimate ${formatEstimate({ min: j.estimate_min_ghs, max: j.estimate_max_ghs, quoteRequired: j.quote_required }) ?? 'n/a'}${
-            j.final_amount_ghs != null ? ` · confirmed ${formatGhs(j.final_amount_ghs)}` : ''
-          }`}
+          {`${j.reference}${j.final_amount_ghs != null ? ` · confirmed ${formatGhs(j.final_amount_ghs)}` : ' · no amount confirmed yet'}`}
         </Notice>
       ) : null}
       {mode === 'payment' ? (

@@ -2,6 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { ComponentProps } from 'react';
 
 import { STATUS_LABEL } from '@/domain/job-status';
+import type { ChecklistItem } from '@/domain/vehicle';
 import type {
   AppRole,
   CollectorStatus,
@@ -12,7 +13,11 @@ import type {
   PaymentStatus,
   TicketCategory,
   TicketStatus,
+  InspectionMethod,
+  VehicleDocumentKind,
+  VehiclePhotoKind,
   VehicleType,
+  VehicleVerificationStatus,
 } from '@/types/models';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -107,3 +112,116 @@ export const TICKET_STATUS: Record<TicketStatus, { label: string; tone: Tone }> 
   in_progress: { label: 'In progress', tone: 'info' },
   resolved: { label: 'Resolved', tone: 'success' },
 };
+
+// ---------------------------------------------------------------------------
+// Vehicle verification
+// ---------------------------------------------------------------------------
+export const VEHICLE_STATUS: Record<VehicleVerificationStatus, { label: string; tone: Tone; icon: IconName; description: string }> = {
+  not_submitted: {
+    label: 'Not submitted',
+    tone: 'neutral',
+    icon: 'file-document-edit-outline',
+    description: 'Complete your vehicle details, photos and documents, then submit them for verification.',
+  },
+  pending_verification: {
+    label: 'Pending verification',
+    tone: 'warning',
+    icon: 'timer-sand',
+    description: 'Your application is in the queue. DustBin will start reviewing it soon.',
+  },
+  under_review: {
+    label: 'Under review',
+    tone: 'info',
+    icon: 'magnify-scan',
+    description: 'DustBin is checking your vehicle, photos and documents. A physical inspection may be arranged.',
+  },
+  info_required: {
+    label: 'Additional information required',
+    tone: 'warning',
+    icon: 'alert-circle-outline',
+    description: 'DustBin needs more from you. Update your application and submit it again.',
+  },
+  approved: {
+    label: 'Approved',
+    tone: 'success',
+    icon: 'shield-check',
+    description: 'Your vehicle is verified. You can go online and accept pickups.',
+  },
+  rejected: {
+    label: 'Rejected',
+    tone: 'danger',
+    icon: 'close-octagon-outline',
+    description: 'Your vehicle was not approved. Fix the issues below and submit again, or register a different vehicle.',
+  },
+  suspended: {
+    label: 'Suspended',
+    tone: 'danger',
+    icon: 'pause-octagon-outline',
+    description: 'Your vehicle verification is suspended. Contact DustBin support to resolve it.',
+  },
+  expired: {
+    label: 'Expired',
+    tone: 'danger',
+    icon: 'calendar-alert',
+    description: 'A required document has expired. Upload the renewed document to go online again.',
+  },
+};
+
+export const PHOTO_KIND_INFO: Record<VehiclePhotoKind, { label: string; hint: string; icon: IconName }> = {
+  front: { label: 'Front view', hint: 'Whole front of the vehicle, lights visible', icon: 'car-arrow-right' },
+  rear: { label: 'Rear view', hint: 'Whole back of the vehicle', icon: 'car-arrow-left' },
+  left_side: { label: 'Left side', hint: 'Full left side, front to back', icon: 'arrow-left-bold-box-outline' },
+  right_side: { label: 'Right side', hint: 'Full right side, front to back', icon: 'arrow-right-bold-box-outline' },
+  interior: { label: 'Interior', hint: 'Driver’s cab or seat area', icon: 'car-seat' },
+  waste_compartment: { label: 'Waste compartment', hint: 'Inside the bin or cargo area, showing covers and seals', icon: 'delete-variant' },
+  number_plate: { label: 'Number plate', hint: 'Close-up, every character readable', icon: 'card-text-outline' },
+};
+
+export const DOCUMENT_KIND_INFO: Record<VehicleDocumentKind, { label: string; hint: string; icon: IconName }> = {
+  registration: { label: 'Vehicle registration', hint: 'DVLA registration document', icon: 'file-certificate-outline' },
+  insurance: { label: 'Insurance certificate', hint: 'Current certificate covering this vehicle', icon: 'shield-car' },
+  roadworthiness: { label: 'Roadworthiness certificate', hint: 'Current DVLA roadworthy certificate', icon: 'clipboard-check-outline' },
+};
+
+export const CHECKLIST_INFO: Record<ChecklistItem, { label: string; detail: string }> = {
+  good_condition: { label: 'Good physical and mechanical condition', detail: 'Engine, brakes, lights and tyres in working order' },
+  no_significant_damage: { label: 'Free from significant damage', detail: 'No structural damage, sharp edges or broken panels' },
+  clean_and_hygienic: { label: 'Clean, hygienic and maintained', detail: 'No build-up of waste residue, odour or pests' },
+  suitable_for_waste: { label: 'Suitable for waste collection', detail: 'Capacity and design fit the service tier' },
+  leak_proof: { label: 'Prevents leakage and spillage', detail: 'Sealed compartment, covers or nets in place' },
+  roadworthy: { label: 'Safe and roadworthy', detail: 'Safe to drive loaded on public roads' },
+  regulatory_compliant: { label: 'Meets road safety and waste transport rules', detail: 'Valid plates, markings and permits' },
+};
+
+export const INSPECTION_METHOD: Record<InspectionMethod, { label: string; icon: IconName }> = {
+  remote: { label: 'Photo & document review', icon: 'image-search-outline' },
+  physical: { label: 'Physical inspection', icon: 'account-hard-hat-outline' },
+};
+
+/** Audit log action names → readable text. */
+export function vehicleEventLabel(action: string): string {
+  const map: Record<string, string> = {
+    created: 'Application opened',
+    submitted: 'Submitted for verification',
+    resubmitted: 'Resubmitted',
+    review_started: 'Review started',
+    info_requested: 'More information requested',
+    approved: 'Approved',
+    rejected: 'Rejected',
+    suspended: 'Suspended',
+    reinstated: 'Reinstated',
+    revoked: 'Approval revoked',
+    expired: 'Expired (document out of date)',
+    replaced: 'Replaced by a new vehicle',
+    renewal_submitted: 'Document renewal submitted',
+    renewal_accepted: 'Document renewal accepted',
+    renewal_rejected: 'Document renewal rejected',
+    remote_inspection_passed: 'Photo & document review passed',
+    remote_inspection_failed: 'Photo & document review failed',
+    physical_inspection_passed: 'Physical inspection passed',
+    physical_inspection_failed: 'Physical inspection failed',
+    physical_inspection_required: 'Physical inspection required',
+    physical_inspection_waived: 'Physical inspection waived',
+  };
+  return map[action] ?? action.replace(/_/g, ' ');
+}

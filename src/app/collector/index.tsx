@@ -19,7 +19,10 @@ import type { LatLng } from '@/domain/geo';
 import { useUnreadCount } from '@/features/account/hooks';
 import { useProfile } from '@/features/auth/auth-provider';
 import { useAvailableJobs, useCollectorProfile, useCollectorStats, useSetAvailability } from '@/features/collector/hooks';
-import { useCatalog, useClaimJob, useDeclineJob, useJobList } from '@/features/jobs/hooks';
+import { useClaimJob, useDeclineJob, useJobList } from '@/features/jobs/hooks';
+import { operateBlock } from '@/domain/vehicle';
+import { useMyVehicle } from '@/features/vehicles/hooks';
+import { VerificationBanner } from '@/features/vehicles/vehicle-sections';
 import { getLocationIfPermitted } from '@/features/location/get-location';
 import { confirm, notify } from '@/lib/dialogs';
 import { errorMessage, firstName } from '@/lib/format';
@@ -29,11 +32,13 @@ const DECLINE_REASONS = ['Too far away', 'Vehicle unavailable', 'Load too large'
 export default function CollectorDashboard() {
   const profile = useProfile();
   const collector = useCollectorProfile(profile.id);
-  const catalog = useCatalog();
+  const vehicle = useMyVehicle(profile.id);
   const stats = useCollectorStats();
   const unread = useUnreadCount();
   const setAvailability = useSetAvailability();
-  const approved = collector.data?.status === 'approved';
+  // Account approval AND an approved, unexpired vehicle are both required (enforced again on the server).
+  const block = collector.data && !vehicle.isPending ? operateBlock(collector.data, vehicle.data) : null;
+  const approved = !!collector.data && !vehicle.isPending && !vehicle.isError && block === null;
   const online = approved && !!collector.data?.is_available;
   const available = useAvailableJobs(online);
   const active = useJobList({ kind: 'collector', userId: profile.id, statuses: [...COLLECTOR_ACTIVE_STATUSES, 'assigned'] });
@@ -74,6 +79,7 @@ export default function CollectorDashboard() {
 
   const refresh = () => {
     collector.refetch();
+    vehicle.refetch();
     available.refetch();
     active.refetch();
     stats.refetch();
@@ -95,7 +101,7 @@ export default function CollectorDashboard() {
                 {online ? 'Online' : 'Offline'}
               </AppText>
               <AppText variant="caption" style={styles.muted}>
-                {approved ? (online ? 'Visible to dispatch and receiving jobs' : 'Not receiving jobs') : 'Available after verification'}
+                {approved ? (online ? 'Visible to dispatch and receiving jobs' : 'Not receiving jobs') : 'Available once your vehicle is verified'}
               </AppText>
             </View>
             <Switch
@@ -115,11 +121,11 @@ export default function CollectorDashboard() {
         </View>
       </HomeHeader>
 
-      {collector.data && !approved ? (
-        <Notice tone={collector.data.status === 'suspended' ? 'danger' : 'warning'} icon="shield-account-outline">
-          {collector.data.status === 'suspended'
-            ? 'Your collector account is suspended. Contact DustBin support.'
-            : 'Your account is awaiting verification by DustBin. You’ll be able to go online and see jobs once approved.'}
+      {block ? (
+        <VerificationBanner block={block} onPress={() => router.push(block.action === 'support' ? '/help' : '/vehicle-verification')} />
+      ) : vehicle.isError ? (
+        <Notice tone="warning" icon="wifi-off">
+          We couldn’t check your vehicle verification. Pull down to refresh.
         </Notice>
       ) : null}
 
@@ -161,7 +167,6 @@ export default function CollectorDashboard() {
                 job={job}
                 index={i}
                 here={here}
-                sharePercent={catalog.data?.settings.collector_share_percent ?? null}
                 busy={claimingId === job.id}
                 onAccept={() => accept(job.id, job.reference)}
                 onDecline={() => setDeclining(job.id)}

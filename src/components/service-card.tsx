@@ -5,11 +5,10 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { AppText } from '@/components/ui/text';
 import { SERVICE_ICONS } from '@/constants/labels';
 import { Brand, Elevation, Radius, Spacing } from '@/constants/theme';
-import { estimateFromService, formatEstimate } from '@/domain/pricing';
 import { useIsDark, useTheme } from '@/hooks/use-theme';
 import type { ServiceCategory } from '@/types/models';
 
-/** Accent per tier, echoing the storyboard's coloured price bands. */
+/** Accent per tier, echoing the storyboard's coloured service bands. */
 const TIER_ACCENT: Record<string, string> = {
   basic: Brand.green,
   premium: '#A35F00',
@@ -34,7 +33,6 @@ export function ServiceCard({
   const theme = useTheme();
   const dark = useIsDark();
   const accent = TIER_ACCENT[service.code] ?? theme.primary;
-  const price = formatEstimate(estimateFromService(service));
 
   const content = (
     <>
@@ -55,13 +53,7 @@ export function ServiceCard({
           </AppText>
         ) : null}
       </View>
-      {price ? (
-        <View style={[styles.price, { backgroundColor: accent }]}>
-          <AppText variant="caption" style={styles.priceText}>
-            {price}
-          </AppText>
-        </View>
-      ) : null}
+      {onPress ? <Icon name={selected ? 'check-circle' : 'chevron-right'} size={22} color={selected ? 'primary' : 'textMuted'} /> : null}
     </>
   );
 
@@ -82,7 +74,7 @@ export function ServiceCard({
       disabled={!available}
       accessibilityRole="radio"
       accessibilityState={{ checked: !!selected, disabled: !available }}
-      accessibilityLabel={`${service.name}, ${service.vehicle_label}, ${price ?? ''}${available ? '' : ', not available in your area'}`}
+      accessibilityLabel={`${service.name}, ${service.vehicle_label}${available ? '' : ', not available in your area'}`}
       style={style}>
       {content}
     </PressableScale>
@@ -101,6 +93,4 @@ const styles = StyleSheet.create({
   iconWrap: { width: 52, height: 52, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1, gap: 1 },
   bestFor: { marginTop: 2 },
-  price: { paddingHorizontal: Spacing.two + 2, paddingVertical: Spacing.one + 2, borderRadius: Radius.sm, maxWidth: 110 },
-  priceText: { color: '#FFFFFF', fontWeight: '700', textAlign: 'center' },
 });

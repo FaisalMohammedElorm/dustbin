@@ -11,9 +11,9 @@ import { Icon } from '@/components/ui/icon';
 import { Divider, Notice, Section } from '@/components/ui/layout';
 import { ChipGroup, OptionCard } from '@/components/ui/option-card';
 import { AppText } from '@/components/ui/text';
-import { iconOr, PAYMENT_METHODS } from '@/constants/labels';
+import { iconOr } from '@/constants/labels';
 import { Motion, Radius, Spacing } from '@/constants/theme';
-import { estimateFromService, formatEstimate, isServiceAvailable } from '@/domain/pricing';
+import { isServiceAvailable } from '@/domain/pricing';
 import { timingOptions } from '@/domain/schedule';
 import { useSavedAddresses } from '@/features/account/hooks';
 import { getCurrentLocation } from '@/features/location/get-location';
@@ -246,30 +246,6 @@ export function DetailsStep({
         <Notice icon="calendar-remove-outline">Scheduled pickups are not available yet — we’ll collect as soon as possible.</Notice>
       )}
 
-      <Section title="Payment">
-        <Controller
-          control={control}
-          name="paymentMethod"
-          render={({ field }) => (
-            <View style={styles.list} accessibilityRole="radiogroup">
-              {(['cash', 'mobile_money'] as const).map((m) => (
-                <OptionCard
-                  key={m}
-                  compact
-                  icon={PAYMENT_METHODS[m].icon}
-                  title={PAYMENT_METHODS[m].label}
-                  selected={field.value === m}
-                  onPress={() => field.onChange(m)}
-                />
-              ))}
-            </View>
-          )}
-        />
-        <AppText variant="caption">
-          You pay your collector after the pickup. Never share your Mobile Money PIN with anyone, including DustBin staff.
-        </AppText>
-      </Section>
-
       <FormTextField
         control={control}
         name="notes"
@@ -283,7 +259,7 @@ export function DetailsStep({
 }
 
 // ---------------------------------------------------------------------------
-// Step 5 — Estimate & review
+// Step 5 — Review
 // ---------------------------------------------------------------------------
 export function ReviewStep({
   values,
@@ -296,31 +272,13 @@ export function ReviewStep({
   photos: LocalPhoto[];
   onEdit: (step: number) => void;
 }) {
-  const theme = useTheme();
   const service = catalog.serviceCategories.find((s) => s.code === values.serviceCategory);
   const waste = catalog.wasteCategories.find((w) => w.code === values.wasteCategory);
   const locality = catalog.localities.find((l) => l.code === values.localityCode);
   const timing = timingOptions().find((t) => t.value === values.timing);
-  const estimate = service ? formatEstimate(estimateFromService(service)) : null;
 
   return (
     <>
-      <Animated.View entering={FadeInDown.duration(Motion.base)}>
-        <View style={[styles.estimate, { backgroundColor: theme.primarySoft, borderColor: theme.primary }]}>
-          <AppText variant="overline" color="primary">
-            {service?.quote_only ? 'Quote required' : 'Estimated price'}
-          </AppText>
-          <AppText variant="display">{service?.quote_only ? 'Custom quote' : (estimate ?? 'Unavailable')}</AppText>
-          <AppText variant="caption" color="text">
-            {service?.quote_only
-              ? 'Our team will contact you with a quote before any work is scheduled.'
-              : estimate
-                ? 'This is an estimate, not a final quote. The final amount is confirmed after collection based on the actual load.'
-                : 'Pricing is not configured for this service yet. You can still submit, and our team will confirm the price.'}
-          </AppText>
-        </View>
-      </Animated.View>
-
       <Card>
         <ReviewRow label="Pickup" value={`${values.address}${values.landmark ? ` (near ${values.landmark})` : ''}`} detail={locality ? `${locality.name}, ${locality.region}${values.latitude != null ? ' · location pinned' : ''}` : undefined} onEdit={() => onEdit(0)} />
         <Divider />
@@ -330,11 +288,19 @@ export function ReviewStep({
         <Divider />
         <ReviewRow
           label="Details"
-          value={`${timing?.label ?? 'As soon as possible'} · ${PAYMENT_METHODS[values.paymentMethod].short}`}
+          value={timing?.label ?? 'As soon as possible'}
           detail={`${photos.length} photo${photos.length === 1 ? '' : 's'}${values.notes ? ` · “${values.notes}”` : ''}`}
           onEdit={() => onEdit(3)}
         />
       </Card>
+
+      <Animated.View entering={FadeInDown.duration(Motion.base)}>
+        <Notice icon={service?.quote_only ? 'account-tie-outline' : 'check-decagram-outline'} tone="success">
+          {service?.quote_only
+            ? 'This is a specialised service. Our team will contact you to arrange it before any work is scheduled.'
+            : 'No upfront payment is needed. Confirm to send your request; we’ll notify you when a collector is assigned.'}
+        </Notice>
+      </Animated.View>
     </>
   );
 }
@@ -360,6 +326,5 @@ const styles = StyleSheet.create({
   gps: { gap: Spacing.three },
   gpsRow: { flexDirection: 'row', gap: Spacing.three, alignItems: 'center' },
   gpsIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  estimate: { borderWidth: 1.5, borderRadius: Radius.lg, padding: Spacing.three + 4, gap: Spacing.one + 2 },
   reviewRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.one },
 });

@@ -3,8 +3,8 @@ import 'expo-sqlite/localStorage/install';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
-const supabasePublishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
+export const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
+export const supabasePublishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
 
 /** True when the app has the environment needed to reach the backend. */
 export const isSupabaseConfigured = /^https?:\/\//.test(supabaseUrl) && supabasePublishableKey.length > 0;

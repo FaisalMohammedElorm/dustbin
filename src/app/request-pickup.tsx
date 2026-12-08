@@ -23,7 +23,7 @@ import { localStore } from '@/lib/local-store';
 import { uploadPickupPhoto, type LocalPhoto } from '@/services/photos';
 import { PICKUP_STEP_FIELDS, pickupSchema, type PickupValues } from '@/validation/schemas';
 
-const STEPS = ['Location', 'Waste details', 'Collection service', 'Photos & details', 'Review & estimate'];
+const STEPS = ['Location', 'Waste details', 'Collection service', 'Photos & details', 'Review'];
 const DRAFT_KEY = 'pickup-draft-v1';
 
 type Draft = { values: PickupValues; photos: LocalPhoto[]; requestId: string };
@@ -38,7 +38,6 @@ const EMPTY: PickupValues = {
   serviceCategory: '',
   notes: '',
   timing: 'asap',
-  paymentMethod: 'cash',
 };
 
 export default function RequestPickup() {
@@ -129,7 +128,6 @@ export default function RequestPickup() {
         longitude: v.longitude,
         notes: v.notes,
         scheduledFor: config.settings.scheduling_enabled ? (resolveTiming(v.timing)?.toISOString() ?? null) : null,
-        paymentMethod: v.paymentMethod,
       });
 
       // The request now exists on the server; photos are uploaded afterwards.

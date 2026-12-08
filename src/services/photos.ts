@@ -12,6 +12,11 @@ export type LocalPhoto = { uri: string; width?: number; height?: number };
 
 /** Downscales large camera images and re-encodes as JPEG before upload. */
 async function compress(photo: LocalPhoto): Promise<string> {
+  return (await compressImage(photo)).uri;
+}
+
+/** Same as compress, but also returns the final dimensions. */
+export async function compressImage(photo: LocalPhoto): Promise<{ uri: string; width: number; height: number }> {
   const context = ImageManipulator.manipulate(photo.uri);
   const w = photo.width ?? 0;
   const h = photo.height ?? 0;
@@ -20,7 +25,7 @@ async function compress(photo: LocalPhoto): Promise<string> {
   }
   const rendered = await context.renderAsync();
   const saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.7 });
-  return saved.uri;
+  return { uri: saved.uri, width: saved.width, height: saved.height };
 }
 
 async function readBytes(uri: string): Promise<ArrayBuffer> {

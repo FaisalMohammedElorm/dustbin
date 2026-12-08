@@ -6,7 +6,6 @@ import type {
   JobStatus,
   JobWithPeople,
   OpenJob,
-  PaymentMethod,
   PickupPhoto,
 } from '@/types/models';
 
@@ -81,10 +80,12 @@ export type CreatePickupInput = {
   longitude: number | null;
   notes: string;
   scheduledFor: string | null;
-  paymentMethod: PaymentMethod;
 };
 
-/** Idempotent: retrying with the same clientRequestId returns the original request. */
+/**
+ * Idempotent: retrying with the same clientRequestId returns the original request.
+ * No price or payment choice is sent; the server stores no estimate.
+ */
 export const createPickupRequest = (i: CreatePickupInput) =>
   rpc<Job>('create_pickup_request', {
     p_client_request_id: i.clientRequestId,
@@ -97,7 +98,6 @@ export const createPickupRequest = (i: CreatePickupInput) =>
     p_longitude: i.longitude,
     p_notes: i.notes,
     p_scheduled_for: i.scheduledFor,
-    p_payment_method: i.paymentMethod,
   });
 
 export const cancelJob = (jobId: string, reason: string) => rpc<Job>('cancel_job', { p_job_id: jobId, p_reason: reason });

@@ -11,11 +11,12 @@ import { Divider } from '@/components/ui/layout';
 import { Avatar, MenuRow } from '@/components/ui/rows';
 import { Screen } from '@/components/ui/screen';
 import { AppText } from '@/components/ui/text';
-import { COLLECTOR_STATUS, ROLE_INFO, VEHICLES } from '@/constants/labels';
+import { COLLECTOR_STATUS, ROLE_INFO, VEHICLE_STATUS, VEHICLES } from '@/constants/labels';
 import { Motion, Spacing } from '@/constants/theme';
 import { formatGhanaPhone } from '@/domain/phone';
 import { useAuth, useProfile } from '@/features/auth/auth-provider';
 import { useCollectorProfile } from '@/features/collector/hooks';
+import { useMyVehicle } from '@/features/vehicles/hooks';
 import { confirm, notify } from '@/lib/dialogs';
 import { errorMessage } from '@/lib/format';
 
@@ -26,6 +27,7 @@ export default function ProfileScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const isCollector = profile.role === 'collector';
   const collector = useCollectorProfile(isCollector ? profile.id : '');
+  const vehicle = useMyVehicle(isCollector ? profile.id : '');
 
   async function onSignOut() {
     if (!(await confirm('Sign out?', 'You will need to sign in again to use DustBin Africa.', 'Sign out', true))) return;
@@ -53,7 +55,10 @@ export default function ProfileScreen() {
           <View style={styles.badges}>
             <Badge label={ROLE_INFO[profile.role].label} tone="info" />
             {isCollector && collector.data ? (
-              <Badge label={COLLECTOR_STATUS[collector.data.status].label} tone={COLLECTOR_STATUS[collector.data.status].tone} />
+              <Badge label={`Account: ${COLLECTOR_STATUS[collector.data.status].label}`} tone={COLLECTOR_STATUS[collector.data.status].tone} />
+            ) : null}
+            {isCollector && vehicle.data ? (
+              <Badge label={`Vehicle: ${VEHICLE_STATUS[vehicle.data.status].label}`} tone={VEHICLE_STATUS[vehicle.data.status].tone} />
             ) : null}
           </View>
           {profile.organization_name ? <AppText variant="caption">{profile.organization_name}</AppText> : null}
@@ -74,9 +79,20 @@ export default function ProfileScreen() {
           <>
             <Divider />
             <MenuRow
-              icon={collector.data ? VEHICLES[collector.data.vehicle_type].icon : 'truck-outline'}
-              label="Vehicle & service area"
-              detail={collector.data ? `${VEHICLES[collector.data.vehicle_type].label}${collector.data.vehicle_plate ? ` · ${collector.data.vehicle_plate}` : ''}` : undefined}
+              icon={vehicle.data ? VEHICLES[vehicle.data.vehicle_type].icon : 'truck-check-outline'}
+              label="Vehicle verification"
+              detail={
+                vehicle.data
+                  ? `${VEHICLES[vehicle.data.vehicle_type].label}${vehicle.data.registration_number ? ` · ${vehicle.data.registration_number}` : ''} · ${VEHICLE_STATUS[vehicle.data.status].label}`
+                  : 'Submit your vehicle for verification'
+              }
+              onPress={() => router.push('/vehicle-verification')}
+            />
+            <Divider />
+            <MenuRow
+              icon="map-marker-radius-outline"
+              label="Service area"
+              detail={collector.data?.service_area ?? 'Where you usually collect'}
               onPress={() => router.push('/collector-details')}
             />
             <Divider />

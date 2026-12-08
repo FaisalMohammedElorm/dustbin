@@ -9,7 +9,6 @@ import { Notice } from '@/components/ui/layout';
 import { ChipGroup } from '@/components/ui/option-card';
 import { AppText } from '@/components/ui/text';
 import { PAYMENT_METHODS } from '@/constants/labels';
-import { formatEstimate } from '@/domain/pricing';
 import { useRecordPayment } from '@/features/jobs/hooks';
 import { errorMessage } from '@/lib/format';
 import type { Job } from '@/types/models';
@@ -21,7 +20,6 @@ export function RecordPaymentSheet({ job, visible, onClose, onRecorded }: { job:
   const [method, setMethod] = useState<'cash' | 'mobile_money'>(job.payment_method === 'mobile_money' ? 'mobile_money' : 'cash');
   const [error, setError] = useState<string | null>(null);
   const { control, handleSubmit, reset } = useForm<AmountValues>({ resolver: zodResolver(amountSchema), defaultValues: { amount: '' } });
-  const estimate = formatEstimate({ min: job.estimate_min_ghs, max: job.estimate_max_ghs, quoteRequired: job.quote_required });
 
   const onSubmit = handleSubmit(async ({ amount }) => {
     setError(null);
@@ -38,7 +36,7 @@ export function RecordPaymentSheet({ job, visible, onClose, onRecorded }: { job:
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Record payment received">
       <AppText variant="body" color="textSecondary">
-        Record only money you have actually received. {estimate ? `Booking estimate: ${estimate}.` : ''}
+        Record only money you have actually received.
       </AppText>
       <ChipGroup
         value={method}

@@ -86,7 +86,6 @@ export default function CustomerHome() {
             </Animated.View>
           ))
         )}
-        <AppText variant="caption">Prices are estimates. Your final amount is confirmed after collection.</AppText>
       </Section>
 
       {catalog.data && catalog.data.localities.length > 0 ? (

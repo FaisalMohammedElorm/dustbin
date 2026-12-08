@@ -20,12 +20,8 @@ import { formatRelative } from '@/lib/format';
 
 const FAQ = [
   {
-    q: 'How is my price calculated?',
-    a: 'You see an estimate range for the service you choose. The final amount is confirmed by DustBin after collection, based on the actual load.',
-  },
-  {
-    q: 'How do I pay?',
-    a: 'Pay your collector by cash or Mobile Money after the pickup. Never share your Mobile Money PIN with anyone.',
+    q: 'Do I pay when I book?',
+    a: 'No. Requesting a pickup needs no upfront payment and you don’t choose a price. If anything is due, DustBin arranges it with you directly. Never share your Mobile Money PIN with anyone.',
   },
   {
     q: 'Can I cancel?',

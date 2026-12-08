@@ -5,6 +5,7 @@ import {
   resetConfirmSchema,
   signUpSchema,
   ticketSchema,
+  vehicleDetailsSchema,
 } from '@/validation/schemas';
 
 const issues = (r: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) =>
@@ -63,7 +64,6 @@ describe('pickupSchema', () => {
     serviceCategory: 'basic',
     notes: '',
     timing: 'asap',
-    paymentMethod: 'cash',
   };
   it('accepts a complete request', () => {
     expect(pickupSchema.safeParse(valid).success).toBe(true);
@@ -75,8 +75,29 @@ describe('pickupSchema', () => {
       'serviceCategory',
     ]);
   });
-  it('does not accept card payments yet', () => {
-    expect(pickupSchema.safeParse({ ...valid, paymentMethod: 'card' }).success).toBe(false);
+  it('needs no price or payment choice', () => {
+    const parsed = pickupSchema.safeParse({ ...valid, paymentMethod: 'card', price: 50 });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).not.toHaveProperty('paymentMethod');
+    expect(parsed.data).not.toHaveProperty('price');
+  });
+});
+
+describe('vehicleDetailsSchema', () => {
+  const valid = { vehicleType: 'tricycle', make: 'Apsonic', model: 'Cargo', registrationNumber: 'gr 1234-24', year: '2021', colour: 'Blue' };
+  it('accepts complete details', () => {
+    expect(vehicleDetailsSchema.safeParse(valid).success).toBe(true);
+  });
+  it('requires a registration number for motorised vehicles only', () => {
+    expect(issues(vehicleDetailsSchema.safeParse({ ...valid, registrationNumber: '' }))).toEqual(['registrationNumber']);
+    expect(vehicleDetailsSchema.safeParse({ ...valid, vehicleType: 'bicycle', registrationNumber: '' }).success).toBe(true);
+  });
+  it('rejects bad registration characters, years and blanks', () => {
+    expect(issues(vehicleDetailsSchema.safeParse({ ...valid, registrationNumber: 'GR#12' }))).toEqual(['registrationNumber']);
+    expect(issues(vehicleDetailsSchema.safeParse({ ...valid, year: '1900' }))).toEqual(['year']);
+    expect(issues(vehicleDetailsSchema.safeParse({ ...valid, year: String(new Date().getFullYear() + 2) }))).toEqual(['year']);
+    expect(issues(vehicleDetailsSchema.safeParse({ ...valid, year: '21' }))).toEqual(['year']);
+    expect(issues(vehicleDetailsSchema.safeParse({ ...valid, make: ' ', model: '', colour: 'x' }))).toEqual(['make', 'model', 'colour']);
   });
 });
 

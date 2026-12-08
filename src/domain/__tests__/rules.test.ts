@@ -2,7 +2,7 @@ import { summarizePayments } from '@/domain/payments';
 import type { Payment } from '@/types/models';
 import { distanceKm, formatApproxDistance } from '@/domain/geo';
 import { formatGhanaPhone, normalizeGhanaPhone } from '@/domain/phone';
-import { estimateEarnings, formatEstimate, formatGhs, isServiceAvailable } from '@/domain/pricing';
+import { formatGhs, isServiceAvailable } from '@/domain/pricing';
 import { resolveTiming, timingOptions } from '@/domain/schedule';
 
 describe('normalizeGhanaPhone', () => {
@@ -26,25 +26,11 @@ describe('normalizeGhanaPhone', () => {
   });
 });
 
-describe('pricing', () => {
+describe('money and availability', () => {
   it('formats GHS', () => {
     expect(formatGhs(20)).toBe('GHS 20');
     expect(formatGhs(30.5)).toBe('GHS 30.50');
     expect(formatGhs(null)).toBe('—');
-  });
-
-  it('formats estimates from configuration', () => {
-    expect(formatEstimate({ min: 20, max: 50, quoteRequired: false })).toBe('GHS 20 – 50');
-    expect(formatEstimate({ min: 300, max: null, quoteRequired: false })).toBe('GHS 300+');
-    expect(formatEstimate({ min: null, max: null, quoteRequired: true })).toBe('Quote required');
-    expect(formatEstimate({ min: null, max: null, quoteRequired: false })).toBeNull();
-  });
-
-  it('only estimates earnings when a share is configured', () => {
-    const est = { min: 20, max: 50, quoteRequired: false };
-    expect(estimateEarnings(est, null)).toBeNull();
-    expect(estimateEarnings(est, 70)).toEqual({ min: 14, max: 35 });
-    expect(estimateEarnings({ min: null, max: null, quoteRequired: true }, 70)).toBeNull();
   });
 
   it('checks locality availability', () => {

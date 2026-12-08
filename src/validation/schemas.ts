@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { isValidGhanaPhone } from '@/domain/phone';
+import { normaliseRegistration, REGISTRATION_PATTERN } from '@/domain/vehicle';
 
 const email = z.string().trim().min(1, { error: 'Enter your email address.' }).pipe(z.email({ error: 'Enter a valid email address.' }));
 
@@ -73,12 +74,37 @@ export const editProfileSchema = z.object({
 });
 export type EditProfileValues = z.infer<typeof editProfileSchema>;
 
-export const collectorDetailsSchema = z.object({
-  vehicleType: z.enum(vehicleTypes),
-  vehiclePlate: z.string().trim().max(20),
-  serviceArea: z.string().trim().max(120),
+export const serviceAreaSchema = z.object({
+  serviceArea: z.string().trim().max(120, { error: 'Keep this under 120 characters.' }),
 });
-export type CollectorDetailsValues = z.infer<typeof collectorDetailsSchema>;
+export type ServiceAreaValues = z.infer<typeof serviceAreaSchema>;
+
+// ---------------------------------------------------------------------------
+// Vehicle verification
+// ---------------------------------------------------------------------------
+export const vehicleDetailsSchema = z
+  .object({
+    vehicleType: z.enum(vehicleTypes),
+    make: z.string().trim().min(1, { error: 'Enter the make, e.g. Apsonic or Kia.' }).max(60),
+    model: z.string().trim().min(1, { error: 'Enter the model.' }).max(60),
+    registrationNumber: z.string().max(30),
+    year: z.string().trim().regex(/^\d{4}$/, { error: 'Enter the 4-digit year of manufacture.' }),
+    colour: z.string().trim().min(2, { error: 'Enter the vehicle colour.' }).max(40),
+  })
+  .superRefine((v, ctx) => {
+    const year = Number(v.year);
+    const max = new Date().getFullYear() + 1;
+    if (/^\d{4}$/.test(v.year) && (year < 1950 || year > max)) {
+      ctx.addIssue({ code: 'custom', path: ['year'], message: `Enter a year between 1950 and ${max}.` });
+    }
+    const reg = normaliseRegistration(v.registrationNumber);
+    if (v.vehicleType !== 'bicycle' && !reg) {
+      ctx.addIssue({ code: 'custom', path: ['registrationNumber'], message: 'Enter the registration number, e.g. GR 1234-24.' });
+    } else if (reg && !REGISTRATION_PATTERN.test(reg)) {
+      ctx.addIssue({ code: 'custom', path: ['registrationNumber'], message: 'Use letters, numbers, spaces and hyphens only.' });
+    }
+  });
+export type VehicleDetailsValues = z.infer<typeof vehicleDetailsSchema>;
 
 // ---------------------------------------------------------------------------
 // Pickup request wizard
@@ -93,7 +119,6 @@ export const pickupSchema = z.object({
   serviceCategory: z.string().min(1, { error: 'Choose a collection service.' }),
   notes: z.string().trim().max(500),
   timing: z.enum(['asap', 'today_pm', 'tomorrow_am', 'tomorrow_pm', 'day_after_am']),
-  paymentMethod: z.enum(['cash', 'mobile_money']),
 });
 export type PickupValues = z.infer<typeof pickupSchema>;
 
@@ -102,7 +127,7 @@ export const PICKUP_STEP_FIELDS: (keyof PickupValues)[][] = [
   ['localityCode', 'address', 'landmark'],
   ['wasteCategory'],
   ['serviceCategory'],
-  ['notes', 'timing', 'paymentMethod'],
+  ['notes', 'timing'],
   [],
 ];
 

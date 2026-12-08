@@ -9,6 +9,7 @@ import { InfiniteList } from '@/components/ui/infinite-list';
 import { AppText } from '@/components/ui/text';
 import { Motion, Radius, Spacing } from '@/constants/theme';
 import { useMarkNotificationsRead, useNotifications, useUnreadCount } from '@/features/account/hooks';
+import { useProfile } from '@/features/auth/auth-provider';
 import { useTheme } from '@/hooks/use-theme';
 import { formatRelative } from '@/lib/format';
 import type { AppNotification } from '@/types/models';
@@ -18,6 +19,7 @@ export default function NotificationsScreen() {
   const list = useNotifications();
   const unread = useUnreadCount();
   const markRead = useMarkNotificationsRead();
+  const profile = useProfile();
 
   // Refresh when the tab gains focus so the badge and list stay in sync.
   useFocusEffect(
@@ -48,9 +50,11 @@ export default function NotificationsScreen() {
         <NotificationRow item={item} index={index} onOpen={() => {
           if (!item.read_at) markRead.mutate([item.id]);
           if (item.job_id) router.push({ pathname: '/job/[id]', params: { id: item.job_id } });
+          else if (item.vehicle_id && profile.role === 'ops') router.push({ pathname: '/vehicle-review/[id]', params: { id: item.vehicle_id } });
+          else if (item.vehicle_id && profile.role === 'collector') router.push('/vehicle-verification');
         }} />
       )}
-      empty={{ icon: 'bell-sleep-outline', title: 'You’re all caught up', message: 'Updates about your pickups will appear here.' }}
+      empty={{ icon: 'bell-sleep-outline', title: 'You’re all caught up', message: 'Updates about your pickups and account will appear here.' }}
     />
   );
 }
@@ -69,7 +73,7 @@ function NotificationRow({ item, index, onOpen }: { item: AppNotification; index
           { backgroundColor: unread ? theme.primarySoft : theme.surface, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
         ]}>
         <View style={[styles.icon, { backgroundColor: unread ? theme.primary : theme.surfaceAlt }]}>
-          <Icon name="bell-outline" size={20} color={unread ? 'onPrimary' : 'textSecondary'} />
+          <Icon name={item.vehicle_id ? 'truck-check-outline' : 'bell-outline'} size={20} color={unread ? 'onPrimary' : 'textSecondary'} />
         </View>
         <View style={styles.flex}>
           <AppText variant={unread ? 'bodyStrong' : 'body'}>{item.title}</AppText>
@@ -78,7 +82,7 @@ function NotificationRow({ item, index, onOpen }: { item: AppNotification; index
           </AppText>
           <AppText variant="caption">{formatRelative(item.created_at)}</AppText>
         </View>
-        {item.job_id ? <Icon name="chevron-right" size={20} color="textMuted" /> : null}
+        {item.job_id || item.vehicle_id ? <Icon name="chevron-right" size={20} color="textMuted" /> : null}
       </Pressable>
     </Animated.View>
   );

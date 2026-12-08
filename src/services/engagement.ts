@@ -9,7 +9,7 @@ export async function fetchNotificationsPage(page: number) {
   return unwrap<AppNotification[]>(
     await getSupabase()
       .from('notifications')
-      .select('id, job_id, title, body, read_at, created_at')
+      .select('id, job_id, vehicle_id, title, body, read_at, created_at')
       .order('created_at', { ascending: false })
       .range(from, from + PAGE_SIZE - 1),
   );

@@ -19,7 +19,7 @@ import { directionsUrl } from '@/domain/geo';
 import { STATUS_DESCRIPTION } from '@/domain/job-status';
 import { summarizePayments } from '@/domain/payments';
 import { formatGhanaPhone, telUrl } from '@/domain/phone';
-import { formatEstimate, formatGhs } from '@/domain/pricing';
+import { formatGhs } from '@/domain/pricing';
 import { useJobEvents, useJobPayments, useJobPhotos, useSignedUrls } from '@/features/jobs/hooks';
 import { useLookup } from '@/features/jobs/use-lookup';
 import { useTheme } from '@/hooks/use-theme';
@@ -176,18 +176,29 @@ export function PickupDetailsCard({ job }: { job: JobWithPeople }) {
   );
 }
 
-/** Estimate vs confirmed amount, and payment status kept separate from job status. */
-export function PaymentCard({ job }: { job: JobWithPeople }) {
+/**
+ * Recorded payments (financial records), kept separate from job status. Customers
+ * see no prices or estimates: only money actually recorded against the pickup.
+ * Dispatch and collectors also see the confirmed amount once set.
+ */
+export function PaymentCard({ job, viewerRole }: { job: JobWithPeople; viewerRole: AppRole }) {
   const payments = useJobPayments(job.id);
   const summary = summarizePayments(payments.data ?? []);
-  const estimate = formatEstimate({ min: job.estimate_min_ghs, max: job.estimate_max_ghs, quoteRequired: job.quote_required });
+  const isCustomer = viewerRole === 'customer';
+
+  // Customers only see this card when a payment has actually been recorded.
+  if (isCustomer && (payments.isPending || payments.isError || !payments.data.length)) return null;
 
   return (
     <Card>
       <View style={styles.payRow}>
         <View style={styles.flex}>
-          <AppText variant="caption">{job.final_amount_ghs != null ? 'Confirmed amount' : 'Estimated price'}</AppText>
-          <AppText variant="title">{job.final_amount_ghs != null ? formatGhs(job.final_amount_ghs) : (estimate ?? 'Not configured')}</AppText>
+          <AppText variant="caption">{isCustomer ? 'Payments' : 'Confirmed amount'}</AppText>
+          {isCustomer ? (
+            <AppText variant="title">{formatGhs(summary.paid)}</AppText>
+          ) : (
+            <AppText variant="title">{job.final_amount_ghs != null ? formatGhs(job.final_amount_ghs) : 'Not set'}</AppText>
+          )}
         </View>
         {payments.isPending ? (
           <Skeleton width={90} height={24} radius={Radius.pill} />
@@ -195,16 +206,6 @@ export function PaymentCard({ job }: { job: JobWithPeople }) {
           <Badge label={PAYMENT_STATUS[summary.status].label} tone={PAYMENT_STATUS[summary.status].tone} />
         )}
       </View>
-      <View style={styles.row}>
-        <Icon name={PAYMENT_METHODS[job.payment_method].icon} size={18} color="textSecondary" />
-        <AppText variant="caption">{PAYMENT_METHODS[job.payment_method].label}</AppText>
-      </View>
-      {job.final_amount_ghs == null && !job.quote_required ? (
-        <AppText variant="caption">This is an estimate, not a final quote. The amount is confirmed after collection.</AppText>
-      ) : null}
-      {job.quote_required && job.final_amount_ghs == null ? (
-        <AppText variant="caption">Our team will contact you with a quote for this service.</AppText>
-      ) : null}
       {(payments.data ?? []).length > 0 ? (
         <Collapsible title="Payment records" icon="receipt" summary={`${payments.data!.length} record(s)`}>
           {payments.data!.map((p) => (

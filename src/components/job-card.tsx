@@ -8,7 +8,6 @@ import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
 import { Motion, Radius, Spacing } from '@/constants/theme';
-import { formatEstimate, formatGhs } from '@/domain/pricing';
 import { useLookup } from '@/features/jobs/use-lookup';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDateTime, formatRelative } from '@/lib/format';
@@ -32,10 +31,6 @@ export function JobCard({
   const lookup = useLookup();
   const waste = lookup.waste(job.waste_category);
   const service = lookup.service(job.service_category);
-  const price =
-    job.final_amount_ghs != null
-      ? formatGhs(job.final_amount_ghs)
-      : formatEstimate({ min: job.estimate_min_ghs, max: job.estimate_max_ghs, quoteRequired: job.quote_required });
 
   return (
     <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * Motion.stagger).duration(Motion.base)}>
@@ -55,12 +50,6 @@ export function JobCard({
               {service.name} · {job.reference}
             </AppText>
           </View>
-          {price ? (
-            <View style={styles.price}>
-              <AppText variant="label">{price}</AppText>
-              {job.final_amount_ghs == null && !job.quote_required ? <AppText variant="caption">estimate</AppText> : null}
-            </View>
-          ) : null}
         </View>
 
         <View style={styles.row}>
@@ -102,7 +91,6 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, marginBottom: Spacing.one },
   icon: { width: 44, height: 44, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
-  price: { alignItems: 'flex-end' },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   bottom: {
     flexDirection: 'row',

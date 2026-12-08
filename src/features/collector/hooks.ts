@@ -11,9 +11,8 @@ import {
   fetchPartners,
   setAvailability,
   setCollectorStatus,
-  updateCollectorDetails,
 } from '@/services/people';
-import type { CollectorStatus, VehicleType } from '@/types/models';
+import type { CollectorStatus } from '@/types/models';
 
 export const useCollectorProfile = (id: string) =>
   useQuery({ queryKey: qk.collectorProfile(id), queryFn: () => fetchCollectorProfile(id), enabled: !!id });
@@ -48,10 +47,6 @@ function useCollectorMutation<TArgs, TResult>(fn: (a: TArgs) => Promise<TResult>
 }
 
 export const useSetAvailability = () => useCollectorMutation(setAvailability);
-export const useUpdateCollectorDetails = () =>
-  useCollectorMutation((a: { vehicleType: VehicleType; plate: string; area: string }) =>
-    updateCollectorDetails(a.vehicleType, a.plate, a.area),
-  );
 
 // Dispatch
 export const useCollectors = () => useQuery({ queryKey: qk.collectors, queryFn: fetchCollectors });

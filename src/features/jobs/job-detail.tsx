@@ -45,7 +45,7 @@ export function JobDetailBody({ job, profile }: { job: JobWithPeople; profile: P
       <ProgressCard job={job} />
       <PeopleCard job={job} viewerRole={profile.role} />
       {profile.role === 'customer' && job.status === 'completed' && job.rating == null ? <RateJob jobId={job.id} /> : null}
-      <PaymentCard job={job} />
+      <PaymentCard job={job} viewerRole={profile.role} />
       <PickupDetailsCard job={job} />
       <PhotoGallery jobId={job.id} viewerRole={profile.role} />
       <RatingCard job={job} />
@@ -56,7 +56,7 @@ export function JobDetailBody({ job, profile }: { job: JobWithPeople; profile: P
 
 type SheetKind = 'cancel' | 'reschedule' | 'decline' | 'problem' | null;
 
-const CUSTOMER_CANCEL_REASONS = ['No longer needed', 'Booked by mistake', 'Found another service', 'Price concerns'];
+const CUSTOMER_CANCEL_REASONS = ['No longer needed', 'Booked by mistake', 'Found another service', 'Can’t be there at that time'];
 const OPS_CANCEL_REASONS = ['Customer unreachable', 'Duplicate request', 'Outside service area', 'Customer asked to cancel'];
 const DECLINE_REASONS = ['Too far away', 'Vehicle unavailable', 'Load too large', 'Not available at that time'];
 const PROBLEM_REASONS = ['Customer not reachable', 'Cannot access location', 'Waste not as described', 'Vehicle breakdown'];

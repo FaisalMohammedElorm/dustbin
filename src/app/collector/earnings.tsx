@@ -39,8 +39,8 @@ export default function Earnings() {
       </View>
       <Notice icon="information-outline">
         {share != null
-          ? `Job cards show estimated earnings at ${share}% of the job estimate. Only payouts confirmed by DustBin below are final.`
-          : 'Earnings estimates will appear once DustBin publishes the collector payout rate. Amounts below are payouts recorded by DustBin.'}
+          ? `Your payout rate is ${share}% of each completed job's confirmed amount. Only payouts recorded by DustBin below are final.`
+          : 'Amounts below are payouts recorded by DustBin. Your payout rate will appear here once DustBin publishes it.'}
       </Notice>
       <AppText variant="overline">Payout history</AppText>
     </>

@@ -13,12 +13,12 @@ import { AppText } from '@/components/ui/text';
 import { PAYMENT_METHODS, PAYMENT_STATUS } from '@/constants/labels';
 import { Spacing } from '@/constants/theme';
 import { summarizePayments } from '@/domain/payments';
-import { formatEstimate, formatGhs } from '@/domain/pricing';
+import { formatGhs } from '@/domain/pricing';
 import { useJob, useJobPayments } from '@/features/jobs/hooks';
 import { useLookup } from '@/features/jobs/use-lookup';
 import { formatDateTime } from '@/lib/format';
 
-/** Collection receipt. Amounts shown are only those recorded on the server. */
+/** Collection receipt. Shows only payments actually recorded on the server (no prices or estimates). */
 export default function Receipt() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const job = useJob(id);
@@ -39,14 +39,11 @@ export default function Receipt() {
   const pay = summarizePayments(payments.data ?? []);
   const waste = lookup.waste(j.waste_category).name;
   const service = lookup.service(j.service_category).name;
-  const amount = j.final_amount_ghs != null ? formatGhs(j.final_amount_ghs, { decimals: true }) : null;
-  const estimate = formatEstimate({ min: j.estimate_min_ghs, max: j.estimate_max_ghs, quoteRequired: j.quote_required });
 
   const shareText = [
     `DustBin Africa receipt — ${j.reference}`,
     `${service} · ${waste}`,
     `Collected: ${formatDateTime(j.completed_at)}`,
-    `Amount: ${amount ?? `not yet confirmed (estimate ${estimate ?? 'n/a'})`}`,
     `Payment: ${PAYMENT_STATUS[pay.status].label}${pay.paid ? ` (${formatGhs(pay.paid, { decimals: true })})` : ''}`,
   ].join('\n');
 
@@ -69,10 +66,7 @@ export default function Receipt() {
         <Line label="Collected" value={formatDateTime(j.completed_at)} />
         <Line label="Collector" value={j.collector?.full_name ?? '—'} />
         <Divider />
-        <Line label="Payment method" value={PAYMENT_METHODS[j.payment_method].short} />
-        <Line label="Amount" value={amount ?? 'Awaiting confirmation'} strong />
-        {amount == null && estimate ? <AppText variant="caption">Estimate at booking: {estimate}</AppText> : null}
-        <Line label="Paid" value={pay.paid ? formatGhs(pay.paid, { decimals: true }) : '—'} />
+        <Line label="Paid" value={pay.paid ? formatGhs(pay.paid, { decimals: true }) : 'No payment recorded'} strong />
         {(payments.data ?? []).map((p) => (
           <AppText key={p.id} variant="caption">
             {formatDateTime(p.created_at)} · {PAYMENT_METHODS[p.method].short} · {formatGhs(p.amount_ghs, { decimals: true })} · {PAYMENT_STATUS[p.status].label}

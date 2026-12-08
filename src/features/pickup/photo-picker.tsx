@@ -77,7 +77,7 @@ export function PhotoPicker({
         <View style={[styles.placeholder, { borderColor: theme.border, backgroundColor: theme.surface }]}>
           <Icon name="camera-plus-outline" size={32} color="textMuted" />
           <AppText variant="caption" align="center">
-            Photos help us send the right vehicle and give a better estimate.
+            Photos help us send the right vehicle and crew.
           </AppText>
         </View>
       )}

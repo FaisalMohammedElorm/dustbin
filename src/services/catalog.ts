@@ -14,7 +14,8 @@ export async function fetchCatalog(): Promise<Catalog> {
     supabase
       .from('service_categories')
       .select(
-        'code, name, vehicle_label, description, best_for, features, allowed_vehicles, price_min_ghs, price_max_ghs, quote_only, locality_codes',
+        // Price columns are not readable by app users (see the vehicle verification migration).
+        'code, name, vehicle_label, description, best_for, features, allowed_vehicles, quote_only, locality_codes',
       )
       .eq('is_active', true)
       .order('sort_order'),

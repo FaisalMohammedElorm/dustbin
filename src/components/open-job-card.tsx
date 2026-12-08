@@ -5,10 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
-import { PAYMENT_METHODS } from '@/constants/labels';
 import { Motion, Radius, Spacing } from '@/constants/theme';
 import { distanceKm, formatApproxDistance, type LatLng } from '@/domain/geo';
-import { estimateEarnings, formatEarnings, formatEstimate } from '@/domain/pricing';
 import { useLookup } from '@/features/jobs/use-lookup';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDateTime, formatRelative } from '@/lib/format';
@@ -22,7 +20,6 @@ export function OpenJobCard({
   job,
   index,
   here,
-  sharePercent,
   busy,
   onAccept,
   onDecline,
@@ -30,7 +27,6 @@ export function OpenJobCard({
   job: OpenJob;
   index: number;
   here: LatLng | null;
-  sharePercent: number | null;
   busy: boolean;
   onAccept: () => void;
   onDecline: () => void;
@@ -39,8 +35,6 @@ export function OpenJobCard({
   const lookup = useLookup();
   const waste = lookup.waste(job.waste_category);
   const service = lookup.service(job.service_category);
-  const estimate = { min: job.estimate_min_ghs, max: job.estimate_max_ghs, quoteRequired: job.quote_required };
-  const earnings = estimateEarnings(estimate, sharePercent);
   const distance =
     here && job.approx_latitude != null && job.approx_longitude != null
       ? formatApproxDistance(distanceKm(here, { latitude: job.approx_latitude, longitude: job.approx_longitude }))
@@ -78,9 +72,7 @@ export function OpenJobCard({
           <Fact label="Service" value={service.name} />
           <Fact label="Vehicle" value={service.vehicle} />
           <Fact label="When" value={job.scheduled_for ? formatDateTime(job.scheduled_for) : 'ASAP'} />
-          <Fact label="Job value" value={formatEstimate(estimate) ?? '—'} />
-          {earnings ? <Fact label="Est. earnings" value={formatEarnings(earnings)} highlight /> : null}
-          <Fact label="Payment" value={PAYMENT_METHODS[job.payment_method].short} />
+          <Fact label="Area" value={lookup.locality(job.locality_code)} />
         </View>
 
         {job.has_photos ? (
@@ -99,11 +91,11 @@ export function OpenJobCard({
   );
 }
 
-function Fact({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+function Fact({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.fact}>
       <AppText variant="caption">{label}</AppText>
-      <AppText variant="label" color={highlight ? 'primary' : 'text'} numberOfLines={1}>
+      <AppText variant="label" numberOfLines={1}>
         {value}
       </AppText>
     </View>

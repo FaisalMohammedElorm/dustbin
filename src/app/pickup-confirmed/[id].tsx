@@ -12,7 +12,6 @@ import { SuccessCheck } from '@/components/ui/success-check';
 import { ErrorState } from '@/components/ui/states';
 import { AppText } from '@/components/ui/text';
 import { MaxContentWidth, Motion, Spacing } from '@/constants/theme';
-import { formatEstimate } from '@/domain/pricing';
 import { useJob } from '@/features/jobs/hooks';
 import { useLookup } from '@/features/jobs/use-lookup';
 import { useTheme } from '@/hooks/use-theme';
@@ -64,11 +63,6 @@ export default function PickupConfirmed() {
                   <Divider />
                   <InfoRow icon={lookup.service(job.data.service_category).icon} label="Service" value={lookup.service(job.data.service_category).name} />
                   <InfoRow icon="calendar-clock" label="When" value={job.data.scheduled_for ? formatDateTime(job.data.scheduled_for) : 'As soon as possible'} />
-                  <InfoRow
-                    icon="cash"
-                    label={job.data.quote_required ? 'Pricing' : 'Estimate'}
-                    value={formatEstimate({ min: job.data.estimate_min_ghs, max: job.data.estimate_max_ghs, quoteRequired: job.data.quote_required }) ?? 'To be confirmed'}
-                  />
                 </>
               ) : null}
             </Card>
